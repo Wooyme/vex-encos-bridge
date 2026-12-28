@@ -1,0 +1,29 @@
+[Unit]
+Description=Vex Encos 500 Hz Real-Time CycloneDDS Hardware Bridge Daemon
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+Environment=ENCOS_DISABLE_PRIORITY_GUI=1
+ExecStart=/usr/local/bin/vex_encos_dds_daemon \
+    --control-json /etc/vex_encos/control.json \
+    --adapter Ethercat \
+    --ethercat-interface enp86s0 \
+    --dds-interface lo \
+    --domain-id 0 \
+    --rate-hz 500 \
+    --damping-kd 0.5 \
+    --cmd-timeout-ms 150 \
+    --imu-bus 7 \
+    --imu-pitch-offset-deg 0.0
+Restart=on-failure
+RestartSec=2
+KillSignal=SIGTERM
+TimeoutStopSec=5
+LimitMEMLOCK=infinity
+LimitRTPRIO=99
+CPUSchedulingPolicy=other
+
+[Install]
+WantedBy=multi-user.target
