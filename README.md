@@ -1,5 +1,7 @@
 # `vex_encos_bridge`
 
+English | [简体中文](README.zh-CN.md)
+
 Standalone **ROS2-free** C++17 500 Hz real-time hardware bridge daemon connecting Encos actuators + YIS130 IMU (`encos_driver` + `joint_sdk`) to `Vex/policy` over standard Eclipse CycloneDDS (`rt/lowstate` / `rt/lowcmd`).
 
 ## Architecture & Strict Open-Source License Boundary
@@ -9,7 +11,8 @@ This daemon isolates the real-time EtherCAT/SOEM transport and safety loop in a 
 **Strict license boundary:**
 - Links **ONLY** open-source components:
   - `Encos::encos_driver` (MIT core + dynamic plugins; `libEthercatPlugin.so` is GPL-3.0-or-later)
-  - `joint_sdk::joint_sdk` (MIT, plus `couple_joint::couple_joint_solver` & `Eigen3`)
+  - `joint_sdk::joint_sdk` (MIT, plus its bundled `couple_joint_solver` & `Eigen3`)
+  - zstd and libcap (built statically into the driver)
   - **Eclipse CycloneDDS** (`libddsc.so`, `libddscxx.so` — dual-licensed EPL-2.0 OR EDL-1.0 / BSD-3-Clause)
   - The 5 generated BSD-3-Clause `unitree_hg` IDL headers (`LowCmd_`, `LowState_`, `MotorCmd_`, `MotorState_`, `IMUState_`), staged into an isolated build include directory
 - **NEVER links closed-source `libunitree_sdk2.a`** and has **ZERO ROS2** dependencies.
@@ -42,21 +45,40 @@ This daemon isolates the real-time EtherCAT/SOEM transport and safety loop in a 
 
 ## Build & Test
 
+Build on Linux x86_64 or aarch64 with CMake 3.24+, a C/C++17 toolchain, GNU Make
+and Python 3. GNU Make builds libcap even when the main generator is Ninja.
+From the project root, run
+
 ```bash
-cmake -S /home/wooyme/robot/Encos/vex_encos_bridge \
-      -B /home/wooyme/robot/Encos/vex_encos_bridge/build \
-      -DCMAKE_BUILD_TYPE=Release \
-      -DCMAKE_PREFIX_PATH=/home/wooyme/robot/Encos/install
-cmake --build /home/wooyme/robot/Encos/vex_encos_bridge/build -j$(nproc)
-ctest --test-dir /home/wooyme/robot/Encos/vex_encos_bridge/build --output-on-failure
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --parallel 4
+ctest --test-dir build --output-on-failure
 ```
+
+The first configure downloads pinned archives from GitHub, GitLab and kernel.org
+and verifies their SHA-256 hashes. [Dependency definitions](cmake/CMakeLists.txt)
+select Encos driver 4.3.3 (Ethercat, Can and Fake), joint_sdk 1.5.9, Eigen 3.4.0,
+zstd 1.5.6, libcap 2.73 and GoogleTest 1.14.0. Only the CycloneDDS binaries,
+headers and five HG message headers are used from the Unitree SDK archive.
+No SDK install or `CMAKE_PREFIX_PATH` is needed.
+
+- Use `-DVEX_ENCOS_BUILD_TESTS=OFF` to skip GoogleTest and all tests.
+- Reuse the same build directory for offline rebuilds. After a successful first
+  configure, `-DFETCHCONTENT_FULLY_DISCONNECTED=ON` disables downloads.
+  To supply an unpacked source tree, use a FetchContent override such as
+  `-DFETCHCONTENT_SOURCE_DIR_UNITREE_SDK2=/path/to/unitree_sdk2`.
+- [The offline fixture](tests/data/control.json) comes from
+  `HunterOpensource/hunter130_deploy` at `a727eb9454cf8eca405fdeb9b8ae7d5bf0b134a2`
+  (`src/ec_description/config/control.json`). Override it for tests with
+  `-DVEX_HUNTER130_CONTROL_JSON=/path/to/control.json`. It is never installed.
 
 ## Running
 
 Offline smoke run with Encos `Fake` adapter + loopback DDS (`lo`):
 ```bash
 ./build/vex_encos_dds_daemon \
-  --control-json /home/wooyme/robot/Encos/hunter130_deploy/src/ec_description/config/control.json \
+  --plugin-path ./build/plugins \
+  --control-json tests/data/control.json \
   --adapter Fake \
   --ethercat-interface fake0 \
   --dds-interface lo \
@@ -65,10 +87,11 @@ Offline smoke run with Encos `Fake` adapter + loopback DDS (`lo`):
   --fake-imu
 ```
 
-Real Hunter130 EtherCAT run:
+For real Hunter130 hardware, use the machine’s own configuration and network interface.
 ```bash
 ./build/vex_encos_dds_daemon \
-  --control-json /home/wooyme/robot/Encos/hunter130_deploy/src/ec_description/config/control.json \
+  --plugin-path ./build/plugins \
+  --control-json /etc/vex_encos/control.json \
   --adapter Ethercat \
   --ethercat-interface enp86s0 \
   --dds-interface lo \
@@ -81,4 +104,21 @@ Real Hunter130 EtherCAT run:
 
 ## System Installation
 
-See [install_system.sh](scripts/install_system.sh) and [vex-encos-daemon.service](deploy/vex-encos-daemon.service).
+For a user-local install with tests, run
+
+```bash
+./scripts/install_system.sh --prefix "$HOME/.local"
+```
+
+The script configures, builds, tests and runs `cmake --install build`.
+Use `--skip-tests` to omit tests. The old `--encos-prefix` and
+`--unitree-sdk2-dir` options have been removed. For manual builds, set
+`-DCMAKE_INSTALL_PREFIX=...` at configure time so the driver and
+[systemd unit](deploy/vex-encos-daemon.service.in) use the desired prefix.
+
+CMake installs the Encos and CycloneDDS shared libraries, plugins and helper
+programs alongside the daemon. The installed daemon uses the configured plugin
+directory automatically. Installing does not grant capabilities or start services.
+The optional `--install-service` flag copies the configured unit into
+`/etc/systemd/system/` and requires root. Review the interface and provide
+`/etc/vex_encos/control.json` before enabling it.

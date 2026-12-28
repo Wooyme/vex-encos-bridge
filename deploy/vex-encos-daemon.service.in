@@ -6,7 +6,7 @@ Wants=network-online.target
 [Service]
 Type=simple
 Environment=ENCOS_DISABLE_PRIORITY_GUI=1
-ExecStart=/usr/local/bin/vex_encos_dds_daemon \
+ExecStart=@CMAKE_INSTALL_FULL_BINDIR@/vex_encos_dds_daemon \
     --control-json /etc/vex_encos/control.json \
     --adapter Ethercat \
     --ethercat-interface enp86s0 \
