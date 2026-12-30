@@ -57,7 +57,7 @@ ctest --test-dir build --output-on-failure
 
 The first configure downloads pinned archives from GitHub, GitLab and kernel.org
 and verifies their SHA-256 hashes. [Dependency definitions](cmake/CMakeLists.txt)
-select Encos driver 4.3.3 (Ethercat, Can and Fake), joint_sdk 1.5.9, Eigen 3.4.0,
+select Encos driver 4.5.2 (Ethercat, Can and Fake), joint_sdk 1.6.8, Eigen 3.4.0,
 zstd 1.5.6, libcap 2.73 and GoogleTest 1.14.0. Only the CycloneDDS binaries,
 headers and five HG message headers are used from the Unitree SDK archive.
 No SDK install or `CMAKE_PREFIX_PATH` is needed.
@@ -71,6 +71,65 @@ No SDK install or `CMAKE_PREFIX_PATH` is needed.
   `HunterOpensource/hunter130_deploy` at `a727eb9454cf8eca405fdeb9b8ae7d5bf0b134a2`
   (`src/ec_description/config/control.json`). Override it for tests with
   `-DVEX_HUNTER130_CONTROL_JSON=/path/to/control.json`. It is never installed.
+
+### Architecture presets
+
+The [CMake presets](CMakePresets.json) use Ninja. Each keeps its build and
+dependency cache under `build/<preset>/`. The generic commands above still
+work for native builds on both x86_64 and AArch64.
+
+| Preset | Build | Tests | Install prefix |
+| --- | --- | --- | --- |
+| `x86_64-release` | Native GCC, Release | On | `/usr/local` |
+| `x86_64-debug` | Native GCC, Debug (`-Og -g`) | On | `/usr/local` |
+| `aarch64-release` | Cross, Release | Off | `/opt/vex-encos` |
+| `aarch64-qemu` | Cross, Release | QEMU | `/opt/vex-encos` |
+
+On x86_64 Linux, use the same preset for all three steps. Substitute
+`x86_64-debug` for a debug build.
+
+```bash
+cmake --preset x86_64-release
+cmake --build --preset x86_64-release
+ctest --preset x86_64-release
+```
+
+### Cross-compiling for Jetson Thor
+
+For JetPack 7's Ubuntu 24.04 user space, use an Ubuntu 24.04 x86_64 build
+environment. In addition to the native prerequisites, install Ninja, the
+GCC 13 cross compilers and ARM64 development libraries.
+
+```bash
+sudo apt install ninja-build gcc-13-aarch64-linux-gnu g++-13-aarch64-linux-gnu libc6-dev-arm64-cross
+cmake --preset aarch64-release
+cmake --build --preset aarch64-release
+DESTDIR="$PWD/build/aarch64-release/stage" cmake --install build/aarch64-release
+```
+
+Copy the entire `build/aarch64-release/stage/opt/vex-encos/` tree to
+`/opt/vex-encos/` on the target, preserving symlinks. To change the target
+path, configure with `-DCMAKE_INSTALL_PREFIX=...` and rebuild so the plugin
+and service paths match. Staging leaves capabilities and services untouched.
+
+The [AArch64 toolchain](cmake/toolchains/aarch64-linux-gnu.cmake) looks for
+`aarch64-linux-gnu-gcc-13` and `aarch64-linux-gnu-g++-13` on `PATH`. For a
+custom GCC 13 installation, set `CMAKE_C_COMPILER`, `CMAKE_CXX_COMPILER`
+and, if needed, `CMAKE_SYSROOT` using `-D` on the first configure or in
+`CMakeUserPresets.json`. On newer distributions, check that the ARM64 glibc
+and libstdc++ versions are compatible with the target. Set `-DVEX_HOST_CC=/path/to/cc`
+to override the host compiler for libcap's code generator.
+
+Optional tests require `qemu-user` and the host loopback interface `lo`.
+For a custom runtime, configure with
+`-DCMAKE_CROSSCOMPILING_EMULATOR="qemu-aarch64;-L;/path/to/arm64-root"`.
+That root should contain `lib/ld-linux-aarch64.so.1`.
+
+```bash
+cmake --preset aarch64-qemu
+cmake --build --preset aarch64-qemu
+ctest --preset aarch64-qemu
+```
 
 ## Running
 

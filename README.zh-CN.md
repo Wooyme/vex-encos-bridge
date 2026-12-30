@@ -45,14 +45,56 @@ ctest --test-dir build --output-on-failure
 
 启动成功后，日志中应出现 `joints=25` 和 `initial_state=DAMPING`。未收到有效的主动控制指令时，进程会保持阻尼状态。按 `Ctrl+C` 退出，正常关闭后会输出 `Clean shutdown complete.`。
 
+## 按架构构建
+
+[CMake 预设](CMakePresets.json)使用 Ninja，每个预设独立使用 `build/<预设名>/` 下的构建目录和依赖缓存。上面的通用命令仍适用于 x86_64 或 AArch64 主机上的原生构建。
+
+| 预设 | 用途 | 测试 | 安装前缀 |
+| --- | --- | --- | --- |
+| `x86_64-release` | 本机 GCC，Release | 开启 | `/usr/local` |
+| `x86_64-debug` | 本机 GCC，Debug（`-Og -g`） | 开启 | `/usr/local` |
+| `aarch64-release` | 交叉编译，Release | 关闭 | `/opt/vex-encos` |
+| `aarch64-qemu` | 交叉编译，Release | QEMU | `/opt/vex-encos` |
+
+在 x86_64 Linux 上运行原生测试时，调试版可将以下三条命令中的预设名都换成 `x86_64-debug`。
+
+```bash
+cmake --preset x86_64-release
+cmake --build --preset x86_64-release
+ctest --preset x86_64-release
+```
+
+### 交叉编译到 Jetson Thor
+
+以 JetPack 7 的 Ubuntu 24.04 用户空间为目标，建议使用 Ubuntu 24.04 x86_64 构建环境。除原生构建依赖外，安装 Ninja、GCC 13 交叉编译器和 ARM64 开发库。
+
+```bash
+sudo apt install ninja-build gcc-13-aarch64-linux-gnu g++-13-aarch64-linux-gnu libc6-dev-arm64-cross
+cmake --preset aarch64-release
+cmake --build --preset aarch64-release
+DESTDIR="$PWD/build/aarch64-release/stage" cmake --install build/aarch64-release
+```
+
+将 `build/aarch64-release/stage/opt/vex-encos/` 整个目录复制到目标机的 `/opt/vex-encos/`，保留符号链接。更改目标路径时，配置阶段传入 `-DCMAKE_INSTALL_PREFIX=...` 并重新构建，使插件和服务路径一致。暂存安装不会启动服务或设置权限。
+
+[AArch64 工具链](cmake/toolchains/aarch64-linux-gnu.cmake)默认在 `PATH` 中查找 `aarch64-linux-gnu-gcc-13` 和 `aarch64-linux-gnu-g++-13`。可在首次配置时用 `-DCMAKE_C_COMPILER=...`、`-DCMAKE_CXX_COMPILER=...` 和 `-DCMAKE_SYSROOT=...` 指定其他 GCC 13 工具链和匹配的目标系统文件，也可写进本地 `CMakeUserPresets.json`。在较新的发行版上，请确保所用 ARM64 glibc 和 libstdc++ 与目标机兼容。libcap 的生成器使用宿主机编译器，可通过 `-DVEX_HOST_CC=/path/to/cc` 指定。
+
+可选的 QEMU 测试需要 `qemu-user` 和本机回环接口 `lo`。若 ARM64 运行库不在默认位置，配置时传入 `-DCMAKE_CROSSCOMPILING_EMULATOR="qemu-aarch64;-L;/path/to/arm64-root"`，该目录下应有 `lib/ld-linux-aarch64.so.1`。
+
+```bash
+cmake --preset aarch64-qemu
+cmake --build --preset aarch64-qemu
+ctest --preset aarch64-qemu
+```
+
 ## 依赖与离线构建
 
 [依赖配置](cmake/CMakeLists.txt)使用 CMake `FetchContent` 固定上游版本或提交，并用 SHA-256 校验下载的归档文件。默认缓存目录为 `build/_deps/`。
 
 | 依赖 | 固定版本或提交 | 用途 |
 | --- | --- | --- |
-| `EncosTech/encos_driver` | 4.3.3 | 驱动核心和 Ethercat、Can、Fake 动态插件 |
-| `EncosTech/joint_sdk` | 1.5.9 | 关节控制，包含耦合关节求解器和 Boost.Preprocessor |
+| `EncosTech/encos_driver` | 4.5.2 | 驱动核心和 Ethercat、Can、Fake 动态插件 |
+| `EncosTech/joint_sdk` | 1.6.8 | 关节控制，包含耦合关节求解器和 Boost.Preprocessor |
 | `amazon-far/unitree_sdk2` | `e7102a43` | 提供 CycloneDDS 和 HG 消息定义 |
 | Eigen | 3.4.0 | 关节求解与 IMU 姿态计算 |
 | zstd、libcap | 1.5.6、2.73 | 静态链接到驱动，分别用于日志压缩和 Linux 权限管理 |

@@ -8,6 +8,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 set(CMAKE_BUILD_RPATH_USE_ORIGIN ON)
 
 include(GNUInstallDirs)
+include(cmake/Architecture.cmake)
 
 option(VEX_ENCOS_BUILD_TESTS "Build offline unit and integration tests" ON)
 
@@ -19,11 +20,7 @@ set(VEX_CYCLONEDDS_LIB_DIR "${VEX_CYCLONEDDS_ROOT}/lib/${CMAKE_SYSTEM_PROCESSOR}
 set(VEX_CYCLONEDDS_INCLUDE_DIR "${VEX_CYCLONEDDS_ROOT}/include")
 set(VEX_CYCLONEDDS_CXX_INCLUDE_DIR "${VEX_CYCLONEDDS_ROOT}/include/ddscxx")
 
-if(NOT EXISTS "${VEX_CYCLONEDDS_LIB_DIR}/libddsc.so" OR NOT EXISTS "${VEX_CYCLONEDDS_LIB_DIR}/libddscxx.so")
-    message(FATAL_ERROR
-        "Open-source CycloneDDS libraries (libddsc.so, libddscxx.so) not found in '${VEX_CYCLONEDDS_LIB_DIR}'. "
-        "The pinned SDK supports Linux x86_64 and aarch64.")
-endif()
+vex_check_dds_libraries("${VEX_CYCLONEDDS_LIB_DIR}")
 
 add_library(vex_cyclonedds_c SHARED IMPORTED)
 set_target_properties(vex_cyclonedds_c PROPERTIES

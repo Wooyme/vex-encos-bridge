@@ -8,12 +8,16 @@
 namespace vex_encos {
 
 /// Exact Unitree SDK2 CRC32 implementation (polynomial 0x04c11db7, init 0xFFFFFFFF).
-inline uint32_t Crc32Core(const uint32_t* ptr, uint32_t len) noexcept {
+inline uint32_t Crc32Core(const void* ptr, uint32_t len) noexcept {
+    const auto* bytes = static_cast<const unsigned char*>(ptr);
     uint32_t crc32 = 0xFFFFFFFFu;
     constexpr uint32_t kPolynomial = 0x04c11db7u;
     for (uint32_t i = 0; i < len; ++i) {
         uint32_t xbit = 1u << 31;
-        const uint32_t data = ptr[i];
+        // IDL fields include floats and bytes. Read their representation without
+        // aliasing them as uint32_t objects in optimized builds.
+        uint32_t data;
+        std::memcpy(&data, bytes + i * sizeof(data), sizeof(data));
         for (uint32_t bits = 0; bits < 32; ++bits) {
             if (crc32 & 0x80000000u) {
                 crc32 <<= 1;
@@ -46,8 +50,7 @@ inline uint32_t ComputeUnitreeCrc(const MsgT& msg) noexcept {
                   "ComputeUnitreeCrc requires a trivially copyable IDL message type");
     static_assert(sizeof(MsgT) >= sizeof(uint32_t) && (sizeof(MsgT) % sizeof(uint32_t) == 0),
                   "IDL message size must be a multiple of 4 bytes");
-    return Crc32Core(reinterpret_cast<const uint32_t*>(&msg),
-                     static_cast<uint32_t>((sizeof(MsgT) >> 2) - 1));
+    return Crc32Core(&msg, static_cast<uint32_t>(sizeof(MsgT) / sizeof(uint32_t) - 1));
 }
 
 /// Verifies `msg.crc()` against `ComputeUnitreeCrc(msg)`.

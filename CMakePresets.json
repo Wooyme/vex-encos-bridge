@@ -1,0 +1,63 @@
+{
+  "version": 5,
+  "cmakeMinimumRequired": { "major": 3, "minor": 24, "patch": 0 },
+  "configurePresets": [
+    {
+      "name": "base",
+      "hidden": true,
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "VEX_ENCOS_BUILD_TESTS": "ON"
+      }
+    },
+    {
+      "name": "x86_64-release",
+      "inherits": "base",
+      "toolchainFile": "${sourceDir}/cmake/toolchains/x86_64-linux-gnu.cmake",
+      "installDir": "/usr/local"
+    },
+    {
+      "name": "x86_64-debug",
+      "inherits": "x86_64-release",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "CMAKE_C_FLAGS_DEBUG": "-Og -g",
+        "CMAKE_CXX_FLAGS_DEBUG": "-Og -g"
+      }
+    },
+    {
+      "name": "aarch64-release",
+      "inherits": "base",
+      "toolchainFile": "${sourceDir}/cmake/toolchains/aarch64-linux-gnu.cmake",
+      "installDir": "/opt/vex-encos",
+      "cacheVariables": { "VEX_ENCOS_BUILD_TESTS": "OFF" }
+    },
+    {
+      "name": "aarch64-qemu",
+      "inherits": "aarch64-release",
+      "cacheVariables": {
+        "VEX_ENCOS_BUILD_TESTS": "ON",
+        "VEX_USE_QEMU": "ON"
+      }
+    }
+  ],
+  "buildPresets": [
+    { "name": "x86_64-release", "configurePreset": "x86_64-release", "jobs": 4 },
+    { "name": "x86_64-debug", "configurePreset": "x86_64-debug", "jobs": 4 },
+    { "name": "aarch64-release", "configurePreset": "aarch64-release", "jobs": 4 },
+    { "name": "aarch64-qemu", "configurePreset": "aarch64-qemu", "jobs": 4 }
+  ],
+  "testPresets": [
+    {
+      "name": "tests",
+      "hidden": true,
+      "output": { "outputOnFailure": true },
+      "execution": { "noTestsAction": "error" }
+    },
+    { "name": "x86_64-release", "inherits": "tests", "configurePreset": "x86_64-release" },
+    { "name": "x86_64-debug", "inherits": "tests", "configurePreset": "x86_64-debug" },
+    { "name": "aarch64-qemu", "inherits": "tests", "configurePreset": "aarch64-qemu" }
+  ]
+}

@@ -37,25 +37,40 @@ FetchContent_Declare(libcap
 )
 FetchContent_MakeAvailable(libcap)
 find_program(GNU_MAKE NAMES gmake make REQUIRED)
-set(cap_dir "${libcap_SOURCE_DIR}/libcap")
+if(CMAKE_CROSSCOMPILING)
+    find_program(VEX_HOST_CC NAMES cc gcc clang NO_CMAKE_FIND_ROOT_PATH REQUIRED)
+else()
+    set(VEX_HOST_CC "${CMAKE_C_COMPILER}")
+endif()
+set(cap_cc "${CMAKE_C_COMPILER}")
+if(CMAKE_SYSROOT)
+    string(APPEND cap_cc " --sysroot=${CMAKE_SYSROOT}")
+endif()
+
+# libcap builds in place. Keep generated files private to this build even
+# when FETCHCONTENT_SOURCE_DIR_LIBCAP points to a shared source tree.
+set(cap_dir "${libcap_BINARY_DIR}/libcap")
 add_custom_command(OUTPUT "${cap_dir}/libcap.a"
+    COMMAND "${CMAKE_COMMAND}" -E copy_directory "${libcap_SOURCE_DIR}/libcap" "${cap_dir}"
+    COMMAND "${CMAKE_COMMAND}" -E copy "${libcap_SOURCE_DIR}/Make.Rules" "${libcap_BINARY_DIR}"
     COMMAND "${CMAKE_COMMAND}" -E env --unset=MAKEFLAGS
-            "${GNU_MAKE}" -C "${cap_dir}" "CC=${CMAKE_C_COMPILER}" USE_GPERF=no libcap.a
+            "${GNU_MAKE}" -B -C "${cap_dir}" "BUILD_CC=${VEX_HOST_CC}" "CC=${cap_cc}"
+            "AR=${CMAKE_AR}" "RANLIB=${CMAKE_RANLIB}" USE_GPERF=no GOLANG=no libcap.a
     VERBATIM
 )
 add_custom_target(build_libcap DEPENDS "${cap_dir}/libcap.a")
 add_library(vex_cap STATIC IMPORTED)
 set_target_properties(vex_cap PROPERTIES
     IMPORTED_LOCATION "${cap_dir}/libcap.a"
-    INTERFACE_INCLUDE_DIRECTORIES "${cap_dir}/include"
+    INTERFACE_INCLUDE_DIRECTORIES "${libcap_SOURCE_DIR}/libcap/include"
 )
 add_dependencies(vex_cap build_libcap)
 
-# encos_driver 4.3.3. Keep the adapters dynamic, with standalone broker
+# encos_driver 4.5.2. Keep the adapters dynamic, with standalone broker
 # executables so they do not need to load project libraries with capabilities.
 FetchContent_Declare(encos_driver
-    URL https://codeload.github.com/EncosTech/encos_driver/tar.gz/fa823c18eeb16ccd30e6818cf50eba51becdd43c
-    URL_HASH SHA256=247a7cdaba139d88ae55ffc4414774f396f6a221a6294b863e4450466d920d63
+    URL https://codeload.github.com/EncosTech/encos_driver/tar.gz/145483b381c3392a70003ffa3d6a1193bef31c10
+    URL_HASH SHA256=2dc23f5cae71bd18c5f998bc5dfc9b07a37aac70c9493d60aa410e3654def849
     OVERRIDE_FIND_PACKAGE
 )
 set(ENCOS_CAP_LIBRARY vex_cap)
@@ -74,10 +89,10 @@ add_dependencies(EncosMotorDriverBase motor_params_generated)
 add_library(Encos::encos_driver INTERFACE IMPORTED GLOBAL)
 target_link_libraries(Encos::encos_driver INTERFACE EncosMotorDriver)
 
-# joint_sdk 1.5.9 includes couple_joint_solver and Boost.Preprocessor.
+# joint_sdk 1.6.8 includes couple_joint_solver and Boost.Preprocessor.
 FetchContent_Declare(joint_sdk
-    URL https://codeload.github.com/EncosTech/joint_sdk/tar.gz/ca595833821d821247607c11962ee1a38bb0dc50
-    URL_HASH SHA256=b1edb61224808fdf1e03b6920206f693dabb3de7c2b05211b983cd179f554baa
+    URL https://codeload.github.com/EncosTech/joint_sdk/tar.gz/24da6b484320860ef6569ba6157df4eafaa22ee4
+    URL_HASH SHA256=2c89b1a86b872757971b64349e05b5308735f410cb14f983604222280690b3e8
 )
 FetchContent_MakeAvailable(joint_sdk)
 
