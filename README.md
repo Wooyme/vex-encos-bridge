@@ -4,6 +4,21 @@ English | [简体中文](README.zh-CN.md)
 
 Standalone **ROS2-free** C++17 500 Hz real-time hardware bridge daemon connecting Encos actuators + YIS130 IMU (`encos_driver` + `joint_sdk`) to `Vex/policy` over standard Eclipse CycloneDDS (`rt/lowstate` / `rt/lowcmd`).
 
+## Local H180 integration
+
+Build the daemon, start a dedicated simulation MQTT broker, and run
+`./scripts/run_h180_sim.py --robot h180_head_flex` from this checkout.
+The supervisor expects `../vex/vex-sim`, `../vex/vex-policy` and uv. It defaults to
+`h180`, DDS domain 42 on `lo` and MQTT at `mqtt://localhost:1883`. Override the
+broker with `--mqtt-broker` if that endpoint is shared with hardware.
+Use `--headless --duration 600` for a timed run. The supervisor sends no motion commands.
+Use the usual MQTT panel to select policies.
+
+The daemon's `--backend mujoco --profile h180 --sim-socket PATH` connects to
+`vex-sim --robot h180 --encos-bridge --sim-socket PATH` on Linux. It runs the
+same DDS and safety loop with joint-level PVT and simulated IMU feedback.
+Hardware remains the default backend. [Local setup and tests](README.zh-CN.md#h180-三进程仿真联调).
+
 ## Architecture & Strict Open-Source License Boundary
 
 This daemon isolates the real-time hardware transport and safety loop in a dedicated native C++ process while speaking 100% wire-compatible `unitree_hg` DDS messages (`RobotType::CUSTOM`, `MessageType::HG`, up to 35 DOF — 25 DOF for Hunter130, 29 for H180).

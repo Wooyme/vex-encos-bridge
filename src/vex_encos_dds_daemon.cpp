@@ -37,6 +37,8 @@ void PrintUsage(const char* prog) {
         << "Uses ONLY open-source Encos, joint_sdk, Eclipse CycloneDDS, and BSD-3-Clause unitree_hg IDL.\n\n"
         << "Options:\n"
         << "  --control-json <path>           Path to Encos control.json (required)\n"
+        << "  --backend encos|mujoco          Hardware (default encos) or local simulation\n"
+        << "  --sim-socket <path>             H180 MuJoCo SOCK_SEQPACKET endpoint\n"
         << "  --profile h180                  H180 policy joint order and IMU bus 0\n"
         << "  --ethercat-interface <iface>    NIC placeholder or Fake name (default: enp86s0)\n"
         << "  --adapter <type>                Adapter placeholder (default: Ethercat), Fake for offline\n"
@@ -80,6 +82,12 @@ DaemonCliOptions ParseArgs(int argc, char** argv) {
             return opts;
         } else if (arg == "--control-json") {
             opts.runtime.control_json_path = RequireValue(argc, argv, i, arg);
+        } else if (arg == "--backend") {
+            const auto mode = RequireValue(argc, argv, i, arg);
+            if (mode != "encos" && mode != "mujoco") throw std::invalid_argument("Unknown backend");
+            opts.runtime.mujoco = mode == "mujoco";
+        } else if (arg == "--sim-socket") {
+            opts.runtime.sim_socket = RequireValue(argc, argv, i, arg);
         } else if (arg == "--profile") {
             if (RequireValue(argc, argv, i, arg) != "h180") {
                 throw std::invalid_argument("Expected --profile h180");
@@ -180,14 +188,23 @@ int main(int argc, char** argv) {
                   << " cmd_timeout_ms=" << opts.runtime.cmd_timeout_ms
                   << " imu_bus=" << opts.runtime.imu_bus_idx
                   << " imu_mode="
-                  << (opts.runtime.imu_mode == vex_encos::ImuMode::Hardware ? "Hardware" : "FakeIdentity")
+                  << (opts.runtime.mujoco ? "MuJoCo" : opts.runtime.imu_mode == vex_encos::ImuMode::Hardware ? "Hardware" : "FakeIdentity")
                   << " initial_state=" << vex_encos::RuntimeStateName(runtime.GetState())
                   << std::endl;
 
         vex_encos::RuntimeState last_reported_state = runtime.GetState();
+        auto next_stats = std::chrono::steady_clock::now() + std::chrono::seconds(5);
         while (!g_stop_requested.load(std::memory_order_acquire)) {
             std::this_thread::sleep_for(std::chrono::milliseconds(50));
             const vex_encos::RuntimeState cur = runtime.GetState();
+            if (opts.runtime.mujoco && std::chrono::steady_clock::now() >= next_stats) {
+                std::cout << "[MuJoCo] state=" << vex_encos::RuntimeStateName(cur)
+                          << " cycles=" << runtime.GetCycleCount()
+                          << " tx=" << dds_bridge.GetPublishedStateCount()
+                          << " rx=" << dds_bridge.GetReceivedCmdCount()
+                          << " crc_err=" << dds_bridge.GetCrcErrorCount() << std::endl;
+                next_stats = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+            }
             if (cur != last_reported_state) {
                 std::cout << "[vex_encos_dds_daemon] State transition: "
                           << vex_encos::RuntimeStateName(last_reported_state) << " -> "

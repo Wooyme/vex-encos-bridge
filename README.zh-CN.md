@@ -45,6 +45,38 @@ ctest --test-dir build --output-on-failure
 
 启动成功后，日志中应出现 `joints=25` 和 `initial_state=DAMPING`。未收到有效的主动控制指令时，进程会保持阻尼状态。按 `Ctrl+C` 退出，正常关闭后会输出 `Clean shutdown complete.`。
 
+## H180 三进程仿真联调
+
+在同一台 Linux 主机上，使用本仓库的 daemon 收发 policy 的 HG DDS 消息。MuJoCo 通过 Unix `SOCK_SEQPACKET` 返回关节和 IMU 数据，接收安全状态机处理过的 PVT 目标。保留原有 `--backend encos` 默认行为，`--backend mujoco` 不创建硬件适配器，也不回退到真机。联调覆盖关节级控制，未模拟电机总线、双电机耦合解算或机械抱闸。
+
+从本仓库根目录启动，假定另外两个项目在 `../vex/vex-sim` 和 `../vex/vex-policy`，已安装 uv，H180 模型已就位。先启动仿真专用的 MQTT broker。脚本默认连接 `mqtt://localhost:1883`，如本机已有真机服务，请用 `--mqtt-broker` 指向独立的仿真 broker。DDS domain 只隔离 DDS 流量。
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --parallel 4
+./scripts/run_h180_sim.py --robot h180_head_flex
+```
+
+默认机型是 `h180`，可用 `--build build/x86_64-release` 选择构建目录。脚本在私有临时目录中创建 socket 和各进程日志，等待 sim 进入主循环和 bridge 进入 DAMPING，再启动 policy。两端使用 `lo` 和 domain 42。按 Ctrl+C 依次停止 policy、bridge、sim。任一进程退出或 bridge 锁存 FAULT 都会触发清理，保留日志。
+
+分开调试时依次在三个项目根目录启动，三条命令中的路径和 domain 需匹配。
+
+```bash
+# vex-sim
+uv run vex-sim --robot h180 --encos-bridge --sim-socket /tmp/vex-h180.sock
+# vex-encos-bridge
+./build/vex_encos_dds_daemon --profile h180 --control-json data/h180_control.json \
+  --backend mujoco --sim-socket /tmp/vex-h180.sock --dds-interface lo --domain-id 42 --no-mlock
+# vex-policy
+uv run vex-policy --robot h180 --interface lo --domain-id 42
+```
+
+- 握手校验协议版本、机型和 29 个关节的名称及顺序。两个头部被动关节不占下标。仿真使用 SI 单位和 WXYZ 四元数，不应用硬件安装补偿。
+- 默认 1000 Hz 物理步、500 Hz bridge，按单调时钟异步取最新帧。收到新主动指令后进入 ACTIVE。序号不再推进超过 150 ms、收到阻尼或急停命令时回到 DAMPING。
+- bridge 停发超过 50 ms 或断连后，sim 使用本地阻尼。仿真反馈超过 50 ms 未更新、断连或无效时，bridge 锁存 FAULT，须重启。Backspace 重置会更新握手代次并丢弃旧目标。
+- 启动后通过面板先发空策略解锁，再分别验证保持、站立插值、PPO 行走和 WBT 起身。持续发送 MQTT 心跳。用 `--headless --duration 600` 做十分钟回归，检查 `bridge.log` 中状态转换、收发计数及 `crc_err=0`，在 `sim.log` 查看命令接收频率、单向延迟和最大周期。脚本本身不发送控制命令。
+- 从 `../vex/vex-sim` 执行 `uv run pytest -q tests/test_encos_bridge.py`。跨语言测试通过构建出的 `tests/mujoco_protocol_probe` 交换内存帧，另有两个真实 MuJoCo 和 daemon 的回环测试。非默认构建目录用 `VEX_ENCOS_BUILD` 指定。
+
 ## 按架构构建
 
 [CMake 预设](CMakePresets.json)使用 Ninja，每个预设独立使用 `build/<预设名>/` 下的构建目录和依赖缓存。上面的通用命令仍适用于 x86_64 或 AArch64 主机上的原生构建。

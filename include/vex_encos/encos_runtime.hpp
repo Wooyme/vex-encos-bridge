@@ -22,8 +22,9 @@ namespace vex_encos {
 /// Returns current CLOCK_MONOTONIC timestamp in nanoseconds.
 int64_t MonotonicNowNs() noexcept;
 
-/// Standalone ROS2-free 500 Hz real-time Encos runtime owning both joint_sdk
-/// (DefaultJointManager) and encos_driver IMU on a single shared BaseAdapter*.
+class IHardwareBackend;
+
+/// Common 500 Hz command watchdog and safety state machine.
 class EncosRuntime {
 public:
     using StateCallback = std::function<void(const LowStateSnapshot&)>;
@@ -49,14 +50,8 @@ public:
     EncosRuntime(const EncosRuntime&) = delete;
     EncosRuntime& operator=(const EncosRuntime&) = delete;
 
-    /// Initializes environment guards, DefaultJointManager, shared BaseAdapter*,
-    /// all joints in DDS order, mechanical brakes (if present),
-    /// IMU handle, and optional SDK Zstd CSV logging.
     void Init();
 
-    /// Runs non-sync activation handshake:
-    ///   SetAdaptersSyncMode(false) -> up to 20x2ms CurControl(0,1) + finite joint check
-    ///   -> <=1000ms IMU poll -> explicitly SetAdaptersSyncMode(true) -> enter Damping.
     void Activate();
 
     /// Starts the 500 Hz CLOCK_MONOTONIC TIMER_ABSTIME RT control thread.
@@ -94,7 +89,7 @@ public:
     std::string GetFaultReason() const;
 
     /// Number of configured joints (DDS order).
-    std::size_t NumJoints() const noexcept { return joints_.size(); }
+    std::size_t NumJoints() const noexcept { return backend_ ? control_config_.joint_meta.size() : 0; }
 
     /// Joint metadata in DDS order.
     const std::vector<JointMeta>& GetJointMeta() const noexcept {
@@ -105,7 +100,7 @@ public:
     const std::string& GetAdapterName() const noexcept { return control_config_.primary_adapter_name; }
 
     /// Non-owning access to the shared BaseAdapter* (for diagnostics / Fake test inspection).
-    encos::BaseAdapter* GetAdapter() const noexcept { return adapter_; }
+    encos::BaseAdapter* GetAdapter() const noexcept;
 
     /// Total 500 Hz ticks executed.
     uint64_t GetCycleCount() const noexcept {
@@ -127,26 +122,13 @@ private:
     };
 
     void RunRtLoop();
-    bool EngageBrake(JointEntry& joint);
-    bool ReleaseBrake(JointEntry& joint);
-    bool ReleaseAllEngagedBrakes();
-    void EngageAllReleasedBrakes();
     void TransitionToFault(const std::string& reason);
-    void DispatchDampingCommands();
-    void DispatchFaultCommands(const std::vector<bool>& joint_feedback_ok);
-    void DispatchActiveCommands(const LowCmdTarget& cmd);
-
     RuntimeConfig config_;
     ControlConfig control_config_;
-
-    std::unique_ptr<encos::DefaultJointManager> manager_;
-    encos::BaseAdapter* adapter_{nullptr};
-    encos::Imu* imu_{nullptr};
-    std::vector<JointEntry> joints_;
+    std::unique_ptr<IHardwareBackend> backend_;
 
     bool initialized_{false};
     bool activated_{false};
-    bool sdk_log_enabled_{false};
     int64_t start_ns_{0};
 
     std::atomic<RuntimeState> state_{RuntimeState::Uninitialized};
@@ -155,7 +137,7 @@ private:
     std::atomic<uint64_t> rejected_cmd_count_{0};
     int64_t damping_entry_change_ns_{0};
 
-    ImuSample last_imu_{};
+    LowStateSnapshot feedback_{};
 
     mutable std::mutex cmd_mutex_;
     CommandSlot cmd_slot_{};

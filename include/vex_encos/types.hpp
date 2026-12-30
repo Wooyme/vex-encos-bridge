@@ -129,6 +129,8 @@ struct RuntimeConfig {
     int activation_imu_timeout_ms{1000};
     int activation_imu_poll_delay_ms{5};
     bool h180_joint_order{false};
+    bool mujoco{false};
+    std::string sim_socket;
 
     void UseH180Profile() noexcept {
         h180_joint_order = true;

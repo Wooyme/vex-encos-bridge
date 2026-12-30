@@ -3,30 +3,20 @@
 #include <cerrno>
 #include <chrono>
 #include <cmath>
-#include <cstdlib>
 #include <ctime>
-#include <filesystem>
 #include <iostream>
 #include <stdexcept>
 #include <thread>
 #include <utility>
 
-#include "adapter/fake_adapter_control.h"
-#include "bus/bus.h"
-#include "encos/encos_driver.h"
+#include "hardware_backend.hpp"
 #include "utils/thread_priority.h"
-#include "vex_encos/imu_math.hpp"
 
 namespace vex_encos {
 namespace {
 
 constexpr int64_t kNsPerSec = 1'000'000'000LL;
 constexpr int64_t kNsPerMs = 1'000'000LL;
-
-bool IsFiniteJointStatus(const encos::JointStatus& s) noexcept {
-    return std::isfinite(s.pos) && std::isfinite(s.spd) && std::isfinite(s.tor) &&
-           std::isfinite(s.mosTemperature) && std::isfinite(s.motorTemperature);
-}
 
 void AddNs(timespec& ts, int64_t delta_ns) noexcept {
     const int64_t total_ns = static_cast<int64_t>(ts.tv_nsec) + delta_ns;
@@ -78,15 +68,12 @@ void EncosRuntime::Init() {
         throw std::invalid_argument("imu_pitch_offset_deg must be finite");
     }
 
-    // Always disable GUI pkexec prompt on headless hosts before any adapter creation.
-    ::setenv("ENCOS_DISABLE_PRIORITY_GUI", "1", 1);
-    if (config_.no_mlock) {
-        ::setenv("ENCOS_MEMORY_LOCK", "none", 1);
+    if (config_.mujoco && (!config_.h180_joint_order || config_.sim_socket.empty())) {
+        throw std::invalid_argument("MuJoCo requires --profile h180 and --sim-socket");
     }
-    if (!config_.plugin_path.empty()) {
-        encos::SetPluginPath(config_.plugin_path);
+    if (!config_.mujoco && !config_.sim_socket.empty()) {
+        throw std::invalid_argument("--sim-socket requires --backend mujoco");
     }
-
     control_config_ = LoadControlConfig(config_.control_json_path,
                                         config_.adapter_type,
                                         config_.ethercat_interface);
@@ -94,118 +81,25 @@ void EncosRuntime::Init() {
         ApplyH180JointOrder(control_config_);
     }
 
-    try {
-        manager_ = std::make_unique<encos::DefaultJointManager>();
-
-        for (const auto& adapter_json : control_config_.adapters) {
-            manager_->CreateAdapter(adapter_json);
-        }
-
-        // Reuse the EXACT same BaseAdapter* created by JointManager via the 4-arg
-        // MakeAdapter overload (NO extend JSON -> zero side effects / no UpdateBusExtend).
-        adapter_ = encos::MakeAdapter(control_config_.primary_adapter_type,
-                                      control_config_.primary_adapter_name);
-        if (!adapter_) {
-            throw std::runtime_error("Failed to acquire shared BaseAdapter* for '" +
-                                     control_config_.primary_adapter_type + "' / '" +
-                                     control_config_.primary_adapter_name + "'");
-        }
-
-        // For Fake adapter (offline testing), enable auto-created motors BEFORE AddJoint()
-        // so DoubleCoupleJoint MasterJoint initial position probing succeeds.
-        if (auto* fake_ctrl = adapter_->GetFakeAdapterControl()) {
-            fake_ctrl->EnableAutoCreateMotor();
-            fake_ctrl->SetReplyMode(encos::FakeReplyMode::Automatic);
-            if (config_.fake_disable_position_error) {
-                fake_ctrl->EnablePositionError(false);
-            }
-        }
-
-        manager_->SetAdaptersStatusMaxLifeCycle(config_.status_max_life_cycle);
-
-        // Add all joints in DDS order into fixed joints_ vector.
-        // NEVER use manager_->GetStatus() (std::map alphabetical watchdog asymmetry bug).
-        joints_.clear();
-        joints_.reserve(control_config_.joints.size());
-        for (std::size_t i = 0; i < control_config_.joints.size(); ++i) {
-            const auto& joint_json = control_config_.joints[i];
-            const auto& meta = control_config_.joint_meta[i];
-            encos::BaseJointPtr ptr = manager_->AddJoint(joint_json);
-            if (!ptr) {
-                throw std::runtime_error("JointManager::AddJoint returned null for '" +
-                                         meta.name + "'");
-            }
-            JointEntry entry;
-            entry.name = meta.name;
-            entry.type = meta.type;
-            entry.pvt_mode = meta.pvt_mode;
-            entry.ptr = std::move(ptr);
-            entry.brake_state = BrakeState::Unsupported;
-            joints_.push_back(std::move(entry));
-        }
-
-        // Query mechanical brakes only after all joints (including coupled pairs) are bound.
-        for (auto& joint : joints_) {
-            if (!joint.ptr->HasBrake()) {
-                continue;
-            }
-            joint.brake_state = BrakeState::Released;
-            if (!EngageBrake(joint)) {
-                throw std::runtime_error("Failed to engage mechanical brake on joint '" +
-                                         joint.name + "' during Init()");
-            }
-        }
-
-        // Acquire IMU on the exact same shared BaseAdapter*.
-        if (config_.imu_mode == ImuMode::Hardware) {
-            encos::Bus* imu_bus = adapter_->GetBus(config_.imu_slave_idx, config_.imu_bus_idx);
-            if (!imu_bus) {
-                throw std::runtime_error("Failed to get IMU bus (" +
-                                         std::to_string(config_.imu_slave_idx) + ":" +
-                                         std::to_string(config_.imu_bus_idx) + ")");
-            }
-            imu_ = imu_bus->GetImu(config_.imu_idx);
-            if (!imu_) {
-                throw std::runtime_error("Failed to get IMU device index " +
-                                         std::to_string(config_.imu_idx));
-            }
-        } else {
-            imu_ = nullptr;
-            last_imu_ = MakeFakeIdentityImu(config_.imu_pitch_offset_deg);
-        }
-
-        if (!config_.sdk_log_dir.empty()) {
-            manager_->EnableLog(std::filesystem::path(config_.sdk_log_dir));
-            sdk_log_enabled_ = true;
-        }
-
-        {
-            std::lock_guard<std::mutex> lock(state_mutex_);
-            latest_state_.joints.assign(joints_.size(), JointFeedback{});
-            latest_state_.state = RuntimeState::Uninitialized;
-            latest_state_.imu = last_imu_;
-            fault_reason_.clear();
-        }
-
-        initialized_ = true;
-    } catch (...) {
-        // Ensure clean reverse destruction order on Init failure.
-        if (sdk_log_enabled_ && manager_) {
-            try {
-                manager_->DisableLog();
-            } catch (...) {
-            }
-            sdk_log_enabled_ = false;
-        }
-        joints_.clear();
-        manager_.reset();
-        imu_ = nullptr;
-        if (adapter_) {
-            encos::DeleteAdapter(adapter_);
-            adapter_ = nullptr;
-        }
-        throw;
+    if (config_.mujoco) {
+        control_config_.primary_adapter_type = "MuJoCo";
+        control_config_.primary_adapter_name = config_.sim_socket;
     }
+    auto device = config_.mujoco ? MakeMujocoBackend(config_, control_config_)
+                                 : MakeEncosBackend(config_, control_config_);
+    device->Init();
+    backend_ = std::move(device);
+    initialized_ = true;
+    feedback_ = {};
+    cmd_slot_ = {};
+    std::lock_guard<std::mutex> lock(state_mutex_);
+    latest_state_ = {};
+    latest_state_.joints.resize(NumJoints());
+    fault_reason_.clear();
+}
+
+encos::BaseAdapter* EncosRuntime::GetAdapter() const noexcept {
+    return backend_ ? backend_->Adapter() : nullptr;
 }
 
 void EncosRuntime::Activate() {
@@ -216,102 +110,15 @@ void EncosRuntime::Activate() {
         return;
     }
 
-    // Activation handshake runs in non-sync mode so feedback probes transmit immediately.
-    manager_->SetAdaptersSyncMode(false);
-
-    bool all_joints_valid = false;
-    std::vector<encos::JointStatus> initial_statuses(joints_.size());
-
-    for (int attempt = 0; attempt < config_.activation_joint_max_attempts; ++attempt) {
-        // Issue zero-current probe for all joints in DDS order first
-        // (so coupled Slave+Master pairs complete their 2-call batch before status read).
-        for (const auto& joint : joints_) {
-            joint.ptr->CurControl(0.0f, 1);
-        }
-
-        std::size_t valid_count = 0;
-        for (std::size_t i = 0; i < joints_.size(); ++i) {
-            const auto status = joints_[i].ptr->GetStatus(false, 1);
-            if (status && IsFiniteJointStatus(*status)) {
-                initial_statuses[i] = *status;
-                ++valid_count;
-            }
-        }
-
-        if (valid_count == joints_.size()) {
-            all_joints_valid = true;
-            break;
-        }
-
-        if (attempt + 1 < config_.activation_joint_max_attempts) {
-            std::this_thread::sleep_for(
-                std::chrono::milliseconds(config_.activation_joint_retry_delay_ms));
-        }
-    }
-
-    if (!all_joints_valid) {
-        throw std::runtime_error("Activation timed out waiting for finite feedback from all " +
-                                 std::to_string(joints_.size()) + " joints");
-    }
-
-    for (std::size_t i = 0; i < joints_.size(); ++i) {
-        const auto& s = initial_statuses[i];
-        joints_[i].last_feedback.q = s.pos;
-        joints_[i].last_feedback.dq = s.spd;
-        joints_[i].last_feedback.ddq = 0.0f;
-        joints_[i].last_feedback.tau_est = s.tor;
-        joints_[i].last_feedback.motor_temp = s.motorTemperature;
-        joints_[i].last_feedback.mos_temp = s.mosTemperature;
-        joints_[i].last_feedback.motor_error = static_cast<uint32_t>(s.error);
-        joints_[i].last_feedback.valid = true;
-    }
-
-    // IMU activation poll (<= 1000 ms by default) for Hardware mode.
-    if (config_.imu_mode == ImuMode::Hardware) {
-        const auto deadline = std::chrono::steady_clock::now() +
-                              std::chrono::milliseconds(config_.activation_imu_timeout_ms);
-        bool imu_ready = false;
-        while (true) {
-            ImuSample sample;
-            if (ConvertImuStatus(imu_->GetStatus(), config_.imu_pitch_offset_deg, sample)) {
-                last_imu_ = sample;
-                imu_ready = true;
-                break;
-            }
-            if (std::chrono::steady_clock::now() >= deadline) {
-                break;
-            }
-            std::this_thread::sleep_for(
-                std::chrono::milliseconds(config_.activation_imu_poll_delay_ms));
-        }
-        if (!imu_ready) {
-            throw std::runtime_error(
-                "Activation timed out waiting for valid IMU feedback (quaternion + angular_velocity)");
-        }
-    } else {
-        last_imu_ = MakeFakeIdentityImu(config_.imu_pitch_offset_deg);
-    }
-
-    // Explicitly enable soft-sync mode across all buses after activation so the
-    // 500 Hz loop batches all commands into a single atomic adapter_->Commit().
-    manager_->SetAdaptersSyncMode(true);
-    adapter_->SetSyncMode(true);
-
+    backend_->Activate(feedback_);
     start_ns_ = MonotonicNowNs();
     damping_entry_change_ns_ = 0;
     state_.store(RuntimeState::Damping, std::memory_order_release);
     activated_ = true;
 
-    LowStateSnapshot snap;
-    snap.tick_ms = 0;
+    LowStateSnapshot snap = feedback_;
     snap.timestamp_ns = start_ns_;
-    snap.cycle_count = 0;
     snap.state = RuntimeState::Damping;
-    snap.imu = last_imu_;
-    snap.joints.reserve(joints_.size());
-    for (const auto& j : joints_) {
-        snap.joints.push_back(j.last_feedback);
-    }
     {
         std::lock_guard<std::mutex> lock(state_mutex_);
         latest_state_ = snap;
@@ -348,71 +155,14 @@ void EncosRuntime::Shutdown() {
     const RuntimeState prev_state =
         state_.exchange(RuntimeState::Stopping, std::memory_order_acq_rel);
 
-    if (adapter_ && !joints_.empty()) {
-        // 1. Send one damping frame if activated and not already faulted, then Stop(FullBrake)
-        //    and engage any mechanical brakes.
-        if (prev_state != RuntimeState::Fault) {
-            try {
-                if (activated_ && adapter_->Ok()) {
-                    DispatchDampingCommands();
-                    adapter_->Commit();
-                }
-            } catch (const std::exception& ex) {
-                std::cerr << "[vex_encos] Shutdown damping warning: " << ex.what() << "\n";
-            } catch (...) {
-            }
-        }
-
-        try {
-            manager_->SetAdaptersSyncMode(false);
-        } catch (...) {
-        }
-
-        for (auto& joint : joints_) {
-            if (!joint.ptr) {
-                continue;
-            }
-            try {
-                joint.ptr->Stop(encos::MotorStopMode::FullBrake, 0.0f, 1);
-            } catch (const std::exception& ex) {
-                std::cerr << "[vex_encos] Shutdown Stop(FullBrake) warning on '" << joint.name
-                          << "': " << ex.what() << "\n";
-            } catch (...) {
-            }
-        }
-
-        EngageAllReleasedBrakes();
-    }
-
-    // 2. Flush & disable SDK Zstd CSV logs before tearing down joints.
-    if (sdk_log_enabled_ && manager_) {
-        try {
-            manager_->DisableLog();
-        } catch (const std::exception& ex) {
-            std::cerr << "[vex_encos] Shutdown DisableLog warning: " << ex.what() << "\n";
-        } catch (...) {
-        }
-        sdk_log_enabled_ = false;
-    }
-
-    // 3. CRITICAL DESTRUCTION ORDER:
-    //    Drop all BaseJointPtr handles and destroy DefaultJointManager (which unregisters
-    //    motor RX callbacks) BEFORE single-owner encos::DeleteAdapter(adapter_).
-    joints_.clear();
-    manager_.reset();
-    imu_ = nullptr;
-
-    if (adapter_) {
-        encos::DeleteAdapter(adapter_);
-        adapter_ = nullptr;
-    }
-
+    backend_->Shutdown(prev_state, activated_);
+    backend_.reset();
     activated_ = false;
     initialized_ = false;
 }
 
 bool EncosRuntime::SubmitCommand(const LowCmdTarget& cmd, int64_t now_ns) {
-    const std::size_t n = joints_.size();
+    const std::size_t n = NumJoints();
     if (n == 0 || cmd.q.size() < n || cmd.dq.size() < n || cmd.tau.size() < n ||
         cmd.kp.size() < n || cmd.kd.size() < n) {
         rejected_cmd_count_.fetch_add(1, std::memory_order_relaxed);
@@ -533,64 +283,18 @@ void EncosRuntime::StepOnce(int64_t now_ns) {
 
     const uint64_t cycle = cycle_count_.fetch_add(1, std::memory_order_acq_rel) + 1;
 
-    // 1. Check adapter health.
-    const bool adapter_ok = (adapter_ != nullptr) && adapter_->Ok();
-    if (!adapter_ok) {
-        TransitionToFault("Adapter reported !Ok()");
+    bool reset = false;
+    const auto fault = backend_->Read(feedback_, reset);
+    if (!fault.empty()) TransitionToFault(fault);
+    if (reset && GetState() != RuntimeState::Fault) {
+        std::lock_guard<std::mutex> lock(cmd_mutex_);
+        // Retain the sequence watermark so SDK retransmissions cannot re-arm.
+        damping_entry_change_ns_ = cmd_slot_.last_seq_change_ns;
+        cmd_slot_.cmd = {};
+        state_.store(RuntimeState::Damping, std::memory_order_release);
     }
 
-    // 2. Read all joints in fixed DDS order (NEVER manager_->GetStatus()).
-    std::vector<bool> joint_ok(joints_.size(), false);
-    std::string missing_joint_name;
-    for (std::size_t i = 0; i < joints_.size(); ++i) {
-        auto& joint = joints_[i];
-        try {
-            const auto status = joint.ptr->GetStatus(false, 1);
-            if (status && IsFiniteJointStatus(*status)) {
-                joint.last_feedback.q = status->pos;
-                joint.last_feedback.dq = status->spd;
-                joint.last_feedback.ddq = 0.0f;
-                joint.last_feedback.tau_est = status->tor;
-                joint.last_feedback.motor_temp = status->motorTemperature;
-                joint.last_feedback.mos_temp = status->mosTemperature;
-                joint.last_feedback.motor_error = static_cast<uint32_t>(status->error);
-                joint.last_feedback.valid = true;
-                joint_ok[i] = true;
-            } else {
-                joint.last_feedback.valid = false;
-                if (missing_joint_name.empty()) {
-                    missing_joint_name = joint.name;
-                }
-                if (joint.brake_state == BrakeState::Released) {
-                    EngageBrake(joint);
-                }
-            }
-        } catch (const std::exception& ex) {
-            joint.last_feedback.valid = false;
-            if (missing_joint_name.empty()) {
-                missing_joint_name = joint.name + " (" + ex.what() + ")";
-            }
-        }
-    }
-
-    if (!missing_joint_name.empty()) {
-        TransitionToFault("Missing or non-finite feedback on joint '" + missing_joint_name + "'");
-    }
-
-    // 3. Read IMU.
-    if (config_.imu_mode == ImuMode::Hardware) {
-        ImuSample sample;
-        if (imu_ && ConvertImuStatus(imu_->GetStatus(), config_.imu_pitch_offset_deg, sample)) {
-            last_imu_ = sample;
-        } else {
-            last_imu_.valid = false;
-            TransitionToFault("Missing or invalid IMU feedback");
-        }
-    } else {
-        last_imu_ = MakeFakeIdentityImu(config_.imu_pitch_offset_deg);
-    }
-
-    // 4. Evaluate 3-layer safety FSM.
+    // Evaluate the same command watchdog and safety FSM for both backends.
     CommandSlot slot;
     {
         std::lock_guard<std::mutex> lock(cmd_mutex_);
@@ -603,10 +307,10 @@ void EncosRuntime::StepOnce(int64_t now_ns) {
                            ((now_ns - slot.last_seq_change_ns) <= timeout_ns);
 
     if (current_state == RuntimeState::Damping) {
-        const bool is_new_active_cmd = cmd_fresh && (slot.cmd.cmd_op == CmdOp::PvtActive) &&
+        const bool is_new_active_cmd = !reset && cmd_fresh && (slot.cmd.cmd_op == CmdOp::PvtActive) &&
                                        (slot.last_seq_change_ns > damping_entry_change_ns_);
         if (is_new_active_cmd) {
-            if (ReleaseAllEngagedBrakes()) {
+            if (backend_->ReleaseAllEngagedBrakes()) {
                 current_state = RuntimeState::Active;
                 state_.store(current_state, std::memory_order_release);
             } else {
@@ -623,45 +327,26 @@ void EncosRuntime::StepOnce(int64_t now_ns) {
         }
     }
 
-    // 5. Dispatch commands according to FSM state + single atomic adapter_->Commit().
     try {
-        if (current_state == RuntimeState::Active) {
-            DispatchActiveCommands(slot.cmd);
-        } else if (current_state == RuntimeState::Damping) {
-            DispatchDampingCommands();
-        } else {
-            DispatchFaultCommands(joint_ok);
-        }
-
-        if (adapter_) {
-            adapter_->Commit();
-        }
+        backend_->Write(current_state, slot.cmd);
     } catch (const std::exception& ex) {
         TransitionToFault(std::string("Command dispatch/commit failed: ") + ex.what());
         current_state = RuntimeState::Fault;
         try {
-            // Pass empty feedback vector so fault fallback immediately issues
-            // non-blocking Stop(FullBrake) instead of blocking PVT retries.
-            DispatchFaultCommands({});
-            if (adapter_) {
-                adapter_->Commit();
-            }
+            backend_->Write(RuntimeState::Fault, {}, true);
         } catch (...) {
         }
     }
 
-    // 6. Build and publish LowStateSnapshot.
+    // Build and publish LowStateSnapshot.
     LowStateSnapshot snap;
     const int64_t elapsed_ms = std::max<int64_t>(0, (now_ns - start_ns_) / kNsPerMs);
     snap.tick_ms = static_cast<uint32_t>(elapsed_ms);
     snap.timestamp_ns = now_ns;
     snap.cycle_count = cycle;
     snap.state = current_state;
-    snap.imu = last_imu_;
-    snap.joints.reserve(joints_.size());
-    for (const auto& j : joints_) {
-        snap.joints.push_back(j.last_feedback);
-    }
+    snap.imu = feedback_.imu;
+    snap.joints = feedback_.joints;
 
     {
         std::lock_guard<std::mutex> lock(state_mutex_);
@@ -684,109 +369,6 @@ void EncosRuntime::TransitionToFault(const std::string& reason) {
         std::lock_guard<std::mutex> lock(state_mutex_);
         fault_reason_ = reason;
         std::cerr << "[vex_encos] FAULT latched: " << reason << "\n";
-    }
-}
-
-void EncosRuntime::DispatchDampingCommands() {
-    for (auto& joint : joints_) {
-        const float q_curr = joint.last_feedback.q;
-        joint.ptr->PVTControl(0.0f, config_.damping_kd, q_curr, 0.0f, 0.0f, joint.pvt_mode);
-    }
-}
-
-void EncosRuntime::DispatchActiveCommands(const LowCmdTarget& cmd) {
-    for (std::size_t i = 0; i < joints_.size(); ++i) {
-        auto& joint = joints_[i];
-        joint.ptr->PVTControl(cmd.kp[i], cmd.kd[i], cmd.q[i], cmd.dq[i], cmd.tau[i], joint.pvt_mode);
-    }
-}
-
-void EncosRuntime::DispatchFaultCommands(const std::vector<bool>& joint_feedback_ok) {
-    EngageAllReleasedBrakes();
-    for (std::size_t i = 0; i < joints_.size(); ++i) {
-        auto& joint = joints_[i];
-        if (!joint.ptr) {
-            continue;
-        }
-        try {
-            if (i < joint_feedback_ok.size() && joint_feedback_ok[i] && adapter_ && adapter_->Ok()) {
-                joint.ptr->PVTControl(0.0f, config_.damping_kd, joint.last_feedback.q, 0.0f, 0.0f,
-                                      joint.pvt_mode);
-            } else {
-                joint.ptr->Stop(encos::MotorStopMode::FullBrake, 0.0f, 1);
-            }
-        } catch (...) {
-        }
-    }
-}
-
-bool EncosRuntime::EngageBrake(JointEntry& joint) {
-    if (joint.brake_state != BrakeState::Released) {
-        return joint.brake_state == BrakeState::Engaged ||
-               joint.brake_state == BrakeState::Unsupported;
-    }
-    manager_->SetAdaptersSyncMode(false);
-    const bool ok = joint.ptr->Brake(true);
-    manager_->SetAdaptersSyncMode(true);
-    if (adapter_) {
-        adapter_->SetSyncMode(true);
-    }
-    if (!ok) {
-        return false;
-    }
-    joint.brake_state = BrakeState::Engaged;
-    return true;
-}
-
-bool EncosRuntime::ReleaseBrake(JointEntry& joint) {
-    if (joint.brake_state != BrakeState::Engaged) {
-        return true;
-    }
-    manager_->SetAdaptersSyncMode(false);
-    auto status = joint.ptr->GetStatus(true, 0);
-    for (int attempt = 1; !status && attempt < 5; ++attempt) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(1));
-        status = joint.ptr->GetStatus(true, 0);
-    }
-    if (!status || !std::isfinite(status->pos)) {
-        manager_->SetAdaptersSyncMode(true);
-        if (adapter_) {
-            adapter_->SetSyncMode(true);
-        }
-        return false;
-    }
-    joint.ptr->PosControl(status->pos, 0.0f, 0.0f, 1);
-    const bool ok = joint.ptr->Brake(false);
-    manager_->SetAdaptersSyncMode(true);
-    if (adapter_) {
-        adapter_->SetSyncMode(true);
-    }
-    if (!ok) {
-        return false;
-    }
-    joint.brake_state = BrakeState::Released;
-    return true;
-}
-
-bool EncosRuntime::ReleaseAllEngagedBrakes() {
-    for (auto& joint : joints_) {
-        if (joint.brake_state == BrakeState::Engaged) {
-            if (!ReleaseBrake(joint)) {
-                return false;
-            }
-        }
-    }
-    return true;
-}
-
-void EncosRuntime::EngageAllReleasedBrakes() {
-    for (auto& joint : joints_) {
-        if (joint.brake_state == BrakeState::Released) {
-            try {
-                EngageBrake(joint);
-            } catch (...) {
-            }
-        }
     }
 }
 

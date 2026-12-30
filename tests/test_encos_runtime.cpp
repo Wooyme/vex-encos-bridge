@@ -51,6 +51,18 @@ LowCmdTarget MakeUniformCmd(std::size_t n, uint32_t seq, CmdOp op, float q, floa
     return cmd;
 }
 
+TEST(EncosRuntimeTest, MujocoRequiresExplicitBackendProfileAndSocket) {
+    RuntimeConfig cfg;
+    cfg.control_json_path = VEX_H180_CONTROL_JSON;
+    cfg.sim_socket = "unused";
+    EXPECT_THROW(EncosRuntime(cfg).Init(), std::invalid_argument);
+    cfg.mujoco = true;
+    EXPECT_THROW(EncosRuntime(cfg).Init(), std::invalid_argument);
+    cfg.UseH180Profile();
+    cfg.sim_socket.clear();
+    EXPECT_THROW(EncosRuntime(cfg).Init(), std::invalid_argument);
+}
+
 TEST(EncosRuntimeTest, H180RegistersImuOnBusZeroAlongsideLegMotors) {
     auto cfg = MakeFakeRuntimeConfig("fake_h180_imu");
     cfg.control_json_path = VEX_H180_CONTROL_JSON;

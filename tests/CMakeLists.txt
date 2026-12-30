@@ -27,3 +27,8 @@ vex_add_gtest(test_dds_loopback test_dds_loopback.cpp vex_encos_dds vex_encos_co
 set_tests_properties(test_encos_runtime test_dds_loopback PROPERTIES
     ENVIRONMENT "ENCOS_PLUGIN_PATH=$<TARGET_FILE_DIR:FakePlugin>"
 )
+
+# Driven by vex-sim/tests/test_encos_bridge.py with actual Python wire packets.
+add_executable(mujoco_protocol_probe mujoco_protocol_probe.cpp)
+target_compile_definitions(mujoco_protocol_probe PRIVATE VEX_H180_CONTROL_JSON="${PROJECT_SOURCE_DIR}/data/h180_control.json")
+target_link_libraries(mujoco_protocol_probe PRIVATE vex_encos_dds vex_encos_core)

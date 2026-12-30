@@ -71,6 +71,9 @@ add_library(vex_encos_core STATIC
     src/config_loader.cpp
     src/imu_math.cpp
     src/encos_runtime.cpp
+    src/encos_backend.cpp
+    src/mujoco_backend.cpp
+    src/sim_channel.cpp
 )
 add_library(vex_encos::core ALIAS vex_encos_core)
 
