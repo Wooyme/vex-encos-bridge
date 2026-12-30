@@ -6,7 +6,7 @@ Standalone **ROS2-free** C++17 500 Hz real-time hardware bridge daemon connectin
 
 ## Architecture & Strict Open-Source License Boundary
 
-This daemon isolates the real-time EtherCAT/SOEM transport and safety loop in a dedicated native C++ process while speaking 100% wire-compatible `unitree_hg` DDS messages (`RobotType::CUSTOM`, `MessageType::HG`, up to 35 DOF — 25 DOF for Hunter130).
+This daemon isolates the real-time hardware transport and safety loop in a dedicated native C++ process while speaking 100% wire-compatible `unitree_hg` DDS messages (`RobotType::CUSTOM`, `MessageType::HG`, up to 35 DOF — 25 DOF for Hunter130, 29 for H180).
 
 **Strict license boundary:**
 - Links **ONLY** open-source components:
@@ -24,8 +24,8 @@ This daemon isolates the real-time EtherCAT/SOEM transport and safety loop in a 
    - Auto-maps `DoubleCoupleJoint` -> `PVTControlMode::HostKpMotorKd (2)` and `RJoint` -> `PVTControlMode::MotorPVT (0)`.
 2. **Shared Adapter & Deterministic Ordering (`EncosRuntime`)**:
    - Always sets `ENCOS_DISABLE_PRIORITY_GUI=1` before adapter init; `--no-mlock` sets `ENCOS_MEMORY_LOCK=none` for offline/Fake testing while real EtherCAT runs keep `mlockall`.
-   - Stores all joints in a fixed vector in exact `control.json` order (never calls `JointManager::GetStatus()`, avoiding alphabetical-order coupled-joint watchdog asymmetry).
-   - Acquires the IMU on the **same `BaseAdapter*`** via the 4-argument `encos::MakeAdapter(type, iface)` overload (no `extend` JSON), addressing `(slave=0, bus=7, imu=0)` by default.
+   - Stores joints in a fixed vector in `control.json` order by default or policy order with `--profile h180` (never calls `JointManager::GetStatus()`, avoiding alphabetical-order coupled-joint watchdog asymmetry).
+   - Acquires the IMU on the **same `BaseAdapter*`** via the 4-argument `encos::MakeAdapter(type, iface)` overload (no `extend` JSON), using slave 0 and device 0 on bus 7 by default, or bus 0 for H180.
    - Explicit activation handshake (`SetAdaptersSyncMode(false)` -> up to 20×2 ms `CurControl(0,1)` + finite joint status -> ≤1000 ms IMU poll -> `SetAdaptersSyncMode(true)` -> `RuntimeState::Damping`).
    - Single atomic **`adapter_->Commit()`** per 500 Hz `CLOCK_MONOTONIC` `TIMER_ABSTIME` cycle.
 3. **IMU Normalization & Units (`imu_math`)**:
@@ -80,8 +80,10 @@ work for native builds on both x86_64 and AArch64.
 
 | Preset | Build | Tests | Install prefix |
 | --- | --- | --- | --- |
+| `h180-release` | Native Release, H180 Ethernet plugin and launcher | On | `/opt/vex-encos` |
 | `x86_64-release` | Native GCC, Release | On | `/usr/local` |
 | `x86_64-debug` | Native GCC, Debug (`-Og -g`) | On | `/usr/local` |
+| `h180-thor` | Cross, Jetson Thor ARM64 with H180 Ethernet | Off | `/opt/vex-encos` |
 | `aarch64-release` | Cross, Release | Off | `/opt/vex-encos` |
 | `aarch64-qemu` | Cross, Release | QEMU | `/opt/vex-encos` |
 
@@ -94,7 +96,36 @@ cmake --build --preset x86_64-release
 ctest --preset x86_64-release
 ```
 
-### Cross-compiling for Jetson Thor
+### Cross-compiling H180 for Jetson Thor
+
+Use Ubuntu 24.04 x86_64 to target JetPack 7 / Ubuntu 24.04 ARM64. Install the host prerequisites once, including Clang with BPF support.
+
+```bash
+sudo apt install build-essential cmake ninja-build python3 pkg-config clang ubuntu-keyring
+./scripts/build_h180_thor.sh
+```
+
+The [build script](scripts/build_h180_thor.sh) uses the `h180-thor` preset. If the GCC 13 cross compiler is missing, the script extracts the toolchain under `build/thor-tools/`. The [sysroot script](scripts/prepare_thor_sysroot.sh) downloads ARM64 headers and libraries from Ubuntu Ports into `build/thor-sysroot/` with a separate APT index. It leaves host architectures and sources unchanged. Set `UBUNTU_PORTS_MIRROR` to select a mirror. Rerun the build script for incremental builds.
+
+Copy **`build/h180-thor/vex-encos-h180-thor.tar.gz`** to the Thor and run the offline check there.
+
+```bash
+sudo tar -xzf vex-encos-h180-thor.tar.gz -C /opt
+/opt/vex-encos/bin/run_h180 --adapter Fake --ethercat-interface fake0 --fake-imu --no-mlock
+```
+
+Look for `joints=29`, `adapter=Fake`, `imu_bus=0` and `initial_state=DAMPING`. Press Ctrl+C to exit. Check the dedicated NIC `enP2p1s0` and the H180 permissions below before starting hardware with `/opt/vex-encos/bin/run_h180`. Extraction leaves permissions and service activation to the operator. The service file is under `/opt/vex-encos/share/vex_encos_bridge/`.
+
+With a system GCC 13 cross toolchain, the manual steps are below. If you already have a target root filesystem containing the ARM64 Ethernet development packages, skip the first line and pass `-DCMAKE_SYSROOT=/path/to/rootfs` at configure time.
+
+```bash
+./scripts/prepare_thor_sysroot.sh
+cmake --preset h180-thor
+cmake --build --preset h180-thor
+DESTDIR="$PWD/build/h180-thor/stage" cmake --install build/h180-thor
+```
+
+### Generic AArch64 cross build without H180 Ethernet
 
 For JetPack 7's Ubuntu 24.04 user space, use an Ubuntu 24.04 x86_64 build
 environment. In addition to the native prerequisites, install Ninja, the
@@ -160,6 +191,27 @@ For real Hunter130 hardware, use the machine’s own configuration and network i
   --imu-bus 7 \
   --imu-pitch-offset-deg 0.0
 ```
+
+## H180
+
+Build natively on x86_64 or AArch64. The [supplier configuration](data/h180_control.json) requires the Ethernet plugin. On Ubuntu 24.04 install the additional dependencies, including Clang with BPF support, and run the offline check.
+
+```bash
+sudo apt install ninja-build pkg-config clang libxdp-dev libbpf-dev libsystemd-dev libcap-dev libelf-dev zlib1g-dev libzstd-dev
+cmake --preset h180-release
+cmake --build --preset h180-release
+ctest --preset h180-release
+./build/h180-release/run_h180 --adapter Fake --ethercat-interface fake0 --fake-imu --no-mlock
+```
+
+Expect `joints=29`, `adapter=Fake`, `imu_bus=0` and `initial_state=DAMPING`. Press Ctrl+C to exit. The Fake adapter replaces the literal hardware adapter in memory. Using only `--fake-imu` still connects to physical motors.
+
+For hardware, verify the dedicated NIC and permissions before running `./build/h180-release/run_h180`. The driver configures `enP2p1s0` from the JSON. The placeholder flag `--ethercat-interface` cannot change this literal name.
+
+- The launcher reads the supplier file directly and sets **`--profile h180`**. The IMU uses slave 0, bus 0 and device 0. Explicit `--imu-bus` values take precedence.
+- Keep the profile enabled. The file starts with the waist. The profile maps commands and feedback by name to the FsmPrior `h180_head_flex@v1` and Vex/policy order of left leg, right leg, waist, left arm and right arm. The two passive head joints have no DDS slots. Missing or duplicate names fail before the adapter opens.
+- Both arms specify 37.5944 rad/s and 42 N·m for the three shoulder axes, elbow and wrist roll. The SDK clamps PVT speed and feedforward torque commands to the motor ranges of ±30 rad/s and ±30 N·m. Confirm those ranges with the supplier against the firmware.
+- After `cmake --install build/h180-release`, the generated service calls `/opt/vex-encos/bin/run_h180`, which reads `share/vex_encos_bridge/h180_control.json` under the install prefix. The Ethernet capability scripts are `set_ethernet_capabilities.sh` and `set_ethernet_network_capabilities.sh` in `lib/encosPlugins/`. Both take the install prefix as their argument. Installation leaves permissions and service activation to the operator.
 
 ## System Installation
 

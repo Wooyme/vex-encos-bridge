@@ -25,6 +25,10 @@ struct ControlConfig {
     std::string primary_adapter_name;
 };
 
+/// Match FsmPrior h180_head_flex@v1 and Vex/policy's identity joint-to-motor map.
+/// Reject missing or unexpected joints before opening the adapter.
+void ApplyH180JointOrder(ControlConfig& config);
+
 /// Automatically maps an Encos joint type string to the required PVTControlMode:
 /// - "DoubleCoupleJoint" -> PVTControlMode::HostKpMotorKd (2)
 /// - "RJoint"            -> PVTControlMode::MotorPVT (0)

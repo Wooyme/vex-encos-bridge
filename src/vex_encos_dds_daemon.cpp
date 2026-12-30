@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <iostream>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -36,14 +37,15 @@ void PrintUsage(const char* prog) {
         << "Uses ONLY open-source Encos, joint_sdk, Eclipse CycloneDDS, and BSD-3-Clause unitree_hg IDL.\n\n"
         << "Options:\n"
         << "  --control-json <path>           Path to Encos control.json (required)\n"
-        << "  --ethercat-interface <iface>    Hardware bus/NIC interface (default: enp86s0)\n"
-        << "  --adapter <type>                Encos adapter plugin type: Ethercat|Can|Fake (default: Ethercat)\n"
+        << "  --profile h180                  H180 policy joint order and IMU bus 0\n"
+        << "  --ethercat-interface <iface>    NIC placeholder or Fake name (default: enp86s0)\n"
+        << "  --adapter <type>                Adapter placeholder (default: Ethercat), Fake for offline\n"
         << "  --dds-interface <iface>         CycloneDDS network interface (default: lo)\n"
         << "  --domain-id <uint32>            CycloneDDS domain ID (default: 0)\n"
         << "  --damping-kd <float>            Safe damping Kd gain (default: 0.5)\n"
         << "  --cmd-timeout-ms <int>          Stale cmd_seq watchdog timeout in ms (default: 150)\n"
-        << "  --imu-slave <int>               IMU EtherCAT slave index (default: 0)\n"
-        << "  --imu-bus <int>                 IMU CAN bus index (default: 7)\n"
+        << "  --imu-slave <int>               IMU adapter slave index (default: 0)\n"
+        << "  --imu-bus <int>                 IMU CAN bus index (default: 7, H180: 0)\n"
         << "  --imu-idx <int>                 IMU device index (default: 0)\n"
         << "  --imu-pitch-offset-deg <deg>    Optional IMU local +Y mounting pitch offset in deg (default: 0.0)\n"
         << "  --sdk-log-dir <path>            Optional Encos Zstd CSV log output directory\n"
@@ -70,6 +72,7 @@ std::string RequireValue(int argc, char** argv, int& i, std::string_view flag) {
 
 DaemonCliOptions ParseArgs(int argc, char** argv) {
     DaemonCliOptions opts;
+    std::optional<int> imu_bus_override;
     for (int i = 1; i < argc; ++i) {
         const std::string_view arg(argv[i]);
         if (arg == "-h" || arg == "--help") {
@@ -77,6 +80,11 @@ DaemonCliOptions ParseArgs(int argc, char** argv) {
             return opts;
         } else if (arg == "--control-json") {
             opts.runtime.control_json_path = RequireValue(argc, argv, i, arg);
+        } else if (arg == "--profile") {
+            if (RequireValue(argc, argv, i, arg) != "h180") {
+                throw std::invalid_argument("Expected --profile h180");
+            }
+            opts.runtime.UseH180Profile();
         } else if (arg == "--ethercat-interface") {
             opts.runtime.ethercat_interface = RequireValue(argc, argv, i, arg);
         } else if (arg == "--adapter") {
@@ -93,7 +101,7 @@ DaemonCliOptions ParseArgs(int argc, char** argv) {
         } else if (arg == "--imu-slave") {
             opts.runtime.imu_slave_idx = std::stoi(RequireValue(argc, argv, i, arg));
         } else if (arg == "--imu-bus") {
-            opts.runtime.imu_bus_idx = std::stoi(RequireValue(argc, argv, i, arg));
+            imu_bus_override = std::stoi(RequireValue(argc, argv, i, arg));
         } else if (arg == "--imu-idx") {
             opts.runtime.imu_idx = std::stoi(RequireValue(argc, argv, i, arg));
         } else if (arg == "--imu-pitch-offset-deg") {
@@ -115,6 +123,9 @@ DaemonCliOptions ParseArgs(int argc, char** argv) {
         }
     }
 
+    if (imu_bus_override) {
+        opts.runtime.imu_bus_idx = *imu_bus_override;
+    }
     if (opts.runtime.control_json_path.empty()) {
         throw std::invalid_argument("--control-json is required");
     }
@@ -160,13 +171,14 @@ int main(int argc, char** argv) {
         runtime.Start();
 
         std::cout << "[vex_encos_dds_daemon] Running: joints=" << runtime.NumJoints()
-                  << " adapter=" << opts.runtime.adapter_type
-                  << " hw_iface=" << opts.runtime.ethercat_interface
+                  << " adapter=" << runtime.GetAdapterType()
+                  << " hw_iface=" << runtime.GetAdapterName()
                   << " dds_iface=" << opts.dds.interface_name
                   << " domain_id=" << opts.dds.domain_id
                   << " rate_hz=" << opts.runtime.rate_hz
                   << " damping_kd=" << opts.runtime.damping_kd
                   << " cmd_timeout_ms=" << opts.runtime.cmd_timeout_ms
+                  << " imu_bus=" << opts.runtime.imu_bus_idx
                   << " imu_mode="
                   << (opts.runtime.imu_mode == vex_encos::ImuMode::Hardware ? "Hardware" : "FakeIdentity")
                   << " initial_state=" << vex_encos::RuntimeStateName(runtime.GetState())

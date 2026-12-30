@@ -50,7 +50,7 @@ public:
     EncosRuntime& operator=(const EncosRuntime&) = delete;
 
     /// Initializes environment guards, DefaultJointManager, shared BaseAdapter*,
-    /// all joints in exact control.json order, mechanical brakes (if present),
+    /// all joints in DDS order, mechanical brakes (if present),
     /// IMU handle, and optional SDK Zstd CSV logging.
     void Init();
 
@@ -93,13 +93,16 @@ public:
     /// Last fault reason string (empty if no fault).
     std::string GetFaultReason() const;
 
-    /// Number of configured joints (exact control.json order).
+    /// Number of configured joints (DDS order).
     std::size_t NumJoints() const noexcept { return joints_.size(); }
 
-    /// Joint metadata in exact control.json order.
+    /// Joint metadata in DDS order.
     const std::vector<JointMeta>& GetJointMeta() const noexcept {
         return control_config_.joint_meta;
     }
+
+    const std::string& GetAdapterType() const noexcept { return control_config_.primary_adapter_type; }
+    const std::string& GetAdapterName() const noexcept { return control_config_.primary_adapter_name; }
 
     /// Non-owning access to the shared BaseAdapter* (for diagnostics / Fake test inspection).
     encos::BaseAdapter* GetAdapter() const noexcept { return adapter_; }

@@ -9,7 +9,7 @@
 | `rt/lowcmd` | 订阅 | `LowCmd_` | 关节目标值、控制增益、指令序号和操作码 |
 | `rt/lowstate` | 发布 | `LowState_` | 关节反馈、IMU 数据和运行状态 |
 
-消息采用 `unitree_hg` 格式。策略端使用 `RobotType::CUSTOM` 和 `MessageType::HG`。协议最多容纳 35 个关节，随项目提供的 Hunter130 测试配置使用其中 25 个。
+消息采用 `unitree_hg` 格式。策略端使用 `RobotType::CUSTOM` 和 `MessageType::HG`。协议最多容纳 35 个关节，Hunter130 测试配置使用 25 个，H180 使用 29 个。
 
 ## 快速开始
 
@@ -51,8 +51,10 @@ ctest --test-dir build --output-on-failure
 
 | 预设 | 用途 | 测试 | 安装前缀 |
 | --- | --- | --- | --- |
+| `h180-release` | 本机 Release，含 H180 Ethernet 插件和启动脚本 | 开启 | `/opt/vex-encos` |
 | `x86_64-release` | 本机 GCC，Release | 开启 | `/usr/local` |
 | `x86_64-debug` | 本机 GCC，Debug（`-Og -g`） | 开启 | `/usr/local` |
+| `h180-thor` | H180 交叉编译，Jetson Thor ARM64，含 Ethernet | 关闭 | `/opt/vex-encos` |
 | `aarch64-release` | 交叉编译，Release | 关闭 | `/opt/vex-encos` |
 | `aarch64-qemu` | 交叉编译，Release | QEMU | `/opt/vex-encos` |
 
@@ -64,7 +66,36 @@ cmake --build --preset x86_64-release
 ctest --preset x86_64-release
 ```
 
-### 交叉编译到 Jetson Thor
+### 在 x86_64 上为 H180 交叉编译到 Jetson Thor
+
+目标为 JetPack 7 / Ubuntu 24.04 ARM64。在 Ubuntu 24.04 x86_64 构建机上执行以下命令。已安装通用构建依赖及支持 BPF 的 Clang 时可跳过第一行。
+
+```bash
+sudo apt install build-essential cmake ninja-build python3 pkg-config clang ubuntu-keyring
+./scripts/build_h180_thor.sh
+```
+
+[构建脚本](scripts/build_h180_thor.sh)调用 `h180-thor` 预设。缺少 GCC 13 交叉编译器时，脚本会将工具链解压到 `build/thor-tools/`。[准备脚本](scripts/prepare_thor_sysroot.sh)使用独立的 APT 索引，从 Ubuntu Ports 下载 ARM64 头文件和库到 `build/thor-sysroot/`。不需要为主机启用 arm64 多架构。首次运行需要联网，可用 `UBUNTU_PORTS_MIRROR` 指定镜像根地址。后续可直接重跑构建脚本。
+
+将 **`build/h180-thor/vex-encos-h180-thor.tar.gz`** 复制到 Thor。在 Thor 的压缩包所在目录解压并离线检查。
+
+```bash
+sudo tar -xzf vex-encos-h180-thor.tar.gz -C /opt
+/opt/vex-encos/bin/run_h180 --adapter Fake --ethercat-interface fake0 --fake-imu --no-mlock
+```
+
+确认日志有 `joints=29`、`adapter=Fake`、`imu_bus=0` 和 `initial_state=DAMPING`，按 Ctrl+C 退出。核对专用网卡 `enP2p1s0` 和下文 H180 权限说明后，真机入口为 `/opt/vex-encos/bin/run_h180`。解压不会自动授权或启动服务，包内服务文件位于 `/opt/vex-encos/share/vex_encos_bridge/`。
+
+已在系统安装 GCC 13 交叉工具链时，也可分步执行以下命令。若有包含 ARM64 Ethernet 开发包的目标根文件系统，可跳过第一步，并在配置时指定 `-DCMAKE_SYSROOT=/path/to/rootfs`。
+
+```bash
+./scripts/prepare_thor_sysroot.sh
+cmake --preset h180-thor
+cmake --build --preset h180-thor
+DESTDIR="$PWD/build/h180-thor/stage" cmake --install build/h180-thor
+```
+
+### 通用 AArch64 交叉编译（不含 H180 Ethernet 插件）
 
 以 JetPack 7 的 Ubuntu 24.04 用户空间为目标，建议使用 Ubuntu 24.04 x86_64 构建环境。除原生构建依赖外，安装 Ninja、GCC 13 交叉编译器和 ARM64 开发库。
 
@@ -125,6 +156,31 @@ Encos 驱动核心和 joint_sdk 采用 MIT 许可。EtherCAT 插件 `libEthercat
 
 [测试配置](tests/data/control.json)取自 `HunterOpensource/hunter130_deploy` 的提交 `a727eb9454cf8eca405fdeb9b8ae7d5bf0b134a2`，原路径为 `src/ec_description/config/control.json`。安装程序不会将它部署为真机配置。
 
+## H180 启动与离线验证
+
+在 x86_64 或 AArch64 目标机上原生编译。供应商的 [h180_control.json](data/h180_control.json) 指定了 `Ethernet` 插件和专用网卡 `enP2p1s0`。在 Ubuntu 24.04 上，除通用依赖外还需要支持 BPF 的 Clang 和以下开发包。
+
+```bash
+sudo apt install ninja-build pkg-config clang libxdp-dev libbpf-dev libsystemd-dev libcap-dev libelf-dev zlib1g-dev libzstd-dev
+cmake --preset h180-release
+cmake --build --preset h180-release
+ctest --preset h180-release
+./build/h180-release/run_h180 --adapter Fake --ethercat-interface fake0 --fake-imu --no-mlock
+```
+
+离线模式应显示 `joints=29`、`adapter=Fake`、`imu_bus=0` 和 `initial_state=DAMPING`。按 Ctrl+C 退出。`--adapter Fake` 在内存中替换适配器，单独使用 `--fake-imu` 仍会连接真机电机。
+
+**真机启动前**，确认专用网卡名称和权限。驱动会配置该网卡，`--ethercat-interface` 无法替换 JSON 中写死的网卡名。真机运行以下命令。
+
+```bash
+./build/h180-release/run_h180
+```
+
+- 脚本直接读取供应商文件，传入 `--profile h180`。IMU 默认使用从站 0、总线 0、设备 0，可用 `--imu-bus` 覆盖。DDS 默认使用 `lo` 和域 0。
+- **请保留 `--profile h180`**。供应商文件从腰开始，H180 按关节名将指令和反馈对齐到 FsmPrior `h180_head_flex@v1` 和 Vex/policy 的顺序，即左腿、右腿、腰、左臂、右臂。两个被动头部关节不占 DDS 下标。关节名缺失或重复会在打开适配器前报错。
+- 双侧肩三轴、肘、腕 roll 的关节上限为 37.5944 rad/s、42 N·m，但电机 `ranges` 为 ±30 rad/s、±30 N·m。SDK 会按电机量程截断 PVT 速度和前馈力矩指令。请向供应商确认量程与固件一致。
+- 用 `cmake --install build/h180-release` 安装后，`/opt/vex-encos/bin/run_h180` 和生成的 systemd 服务使用安装目录下的 `share/vex_encos_bridge/h180_control.json`。如需配置权限，Ethernet 对应 `lib/encosPlugins/` 下的 `set_ethernet_capabilities.sh` 和 `set_ethernet_network_capabilities.sh`，参数为安装前缀。安装不会自动授权或启动服务。
+
 ## 连接 Hunter130 真机
 
 **请使用与机器人匹配的 `control.json`，并核对关节顺序和网卡名称。** 下例中的 `enp86s0` 连接 EtherCAT 总线，`lo` 用于同一台主机上的 DDS 通信。若策略进程位于另一台主机，请将 `--dds-interface` 改为连接策略主机的网络接口，并确保两端的 `--domain-id` 一致。
@@ -148,8 +204,8 @@ Encos 驱动核心和 joint_sdk 采用 MIT 许可。EtherCAT 插件 `libEthercat
 ### 关节映射与 IMU
 
 - 加载配置时，程序将嵌套字段中的 `plugin-replace-me-0` 替换为 `--adapter` 的值，将 `enx-replace-me-0` 替换为 `--ethercat-interface` 的值。
-- **DDS 数组下标与 `control.json` 中的关节顺序一致**，不按关节名排序。`RJoint` 使用 `MotorPVT (0)`，`DoubleCoupleJoint` 使用 `HostKpMotorKd (2)`。
-- 关节和 IMU 共用同一个适配器。IMU 默认地址为从站 `0`、总线 `7`、设备 `0`，可通过 `--imu-slave`、`--imu-bus` 和 `--imu-idx` 修改。
+- 未指定 `--profile h180` 时，DDS 数组下标与 `control.json` 中的关节顺序一致，不按关节名排序。`RJoint` 使用 `MotorPVT (0)`，`DoubleCoupleJoint` 使用 `HostKpMotorKd (2)`。
+- 关节和 IMU 共用同一个适配器。Hunter130 的 IMU 默认地址为从站 `0`、总线 `7`、设备 `0`，可通过 `--imu-slave`、`--imu-bus` 和 `--imu-idx` 修改。
 - 程序归一化 WXYZ 四元数，将角速度从度每秒转换为弧度每秒，并按 ZYX 顺序计算欧拉角。`--imu-pitch-offset-deg` 可补偿绕局部 +Y 轴的安装偏角。若仅缺少加速度，程序保留姿态和角速度，并将加速度填零。
 
 ## DDS 协议与控制状态

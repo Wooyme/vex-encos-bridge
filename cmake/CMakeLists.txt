@@ -79,6 +79,9 @@ set(ENCOS_ENABLE_INSTALL OFF)
 set(ENCOS_ENABLE_SPDLOG OFF)
 set(ENCOS_ENABLE_RELAY OFF)
 set(ENCOS_PLUGINS_LIST ethercat can fake)
+if(VEX_ENCOS_H180)
+    list(APPEND ENCOS_PLUGINS_LIST ethernet)
+endif()
 FetchContent_MakeAvailable(encos_driver)
 # CanHandle includes the generated motor header without linking the driver base.
 # Order both consumers after the generator, including in parallel Make builds.

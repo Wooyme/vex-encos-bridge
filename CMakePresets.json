@@ -13,6 +13,12 @@
       }
     },
     {
+      "name": "h180-release",
+      "inherits": "base",
+      "installDir": "/opt/vex-encos",
+      "cacheVariables": { "VEX_ENCOS_H180": "ON" }
+    },
+    {
       "name": "x86_64-release",
       "inherits": "base",
       "toolchainFile": "${sourceDir}/cmake/toolchains/x86_64-linux-gnu.cmake",
@@ -35,6 +41,15 @@
       "cacheVariables": { "VEX_ENCOS_BUILD_TESTS": "OFF" }
     },
     {
+      "name": "h180-thor",
+      "inherits": "aarch64-release",
+      "toolchainFile": "${sourceDir}/cmake/toolchains/jetson-thor.cmake",
+      "cacheVariables": {
+        "CMAKE_SYSROOT": "${sourceDir}/build/thor-sysroot",
+        "VEX_ENCOS_H180": "ON"
+      }
+    },
+    {
       "name": "aarch64-qemu",
       "inherits": "aarch64-release",
       "cacheVariables": {
@@ -44,9 +59,11 @@
     }
   ],
   "buildPresets": [
+    { "name": "h180-release", "configurePreset": "h180-release", "jobs": 4 },
     { "name": "x86_64-release", "configurePreset": "x86_64-release", "jobs": 4 },
     { "name": "x86_64-debug", "configurePreset": "x86_64-debug", "jobs": 4 },
     { "name": "aarch64-release", "configurePreset": "aarch64-release", "jobs": 4 },
+    { "name": "h180-thor", "configurePreset": "h180-thor", "jobs": 4 },
     { "name": "aarch64-qemu", "configurePreset": "aarch64-qemu", "jobs": 4 }
   ],
   "testPresets": [
@@ -56,6 +73,7 @@
       "output": { "outputOnFailure": true },
       "execution": { "noTestsAction": "error" }
     },
+    { "name": "h180-release", "inherits": "tests", "configurePreset": "h180-release" },
     { "name": "x86_64-release", "inherits": "tests", "configurePreset": "x86_64-release" },
     { "name": "x86_64-debug", "inherits": "tests", "configurePreset": "x86_64-debug" },
     { "name": "aarch64-qemu", "inherits": "tests", "configurePreset": "aarch64-qemu" }

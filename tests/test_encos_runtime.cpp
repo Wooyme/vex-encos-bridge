@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "adapter/fake_adapter_control.h"
+#include "bus/bus.h"
 #include "vex_encos/encos_runtime.hpp"
 
 namespace vex_encos {
@@ -48,6 +49,53 @@ LowCmdTarget MakeUniformCmd(std::size_t n, uint32_t seq, CmdOp op, float q, floa
     cmd.kp.assign(n, kp);
     cmd.kd.assign(n, kd);
     return cmd;
+}
+
+TEST(EncosRuntimeTest, H180RegistersImuOnBusZeroAlongsideLegMotors) {
+    auto cfg = MakeFakeRuntimeConfig("fake_h180_imu");
+    cfg.control_json_path = VEX_H180_CONTROL_JSON;
+    cfg.UseH180Profile();
+    cfg.imu_mode = ImuMode::Hardware;  // exercise GetBus/GetImu on the Fake adapter
+    EncosRuntime runtime(cfg);
+    runtime.Init();
+    ASSERT_NE(runtime.GetAdapter()->GetFakeAdapterControl(), nullptr);
+    EXPECT_TRUE(runtime.GetAdapter()->GetBus(0, 0)->HasExternalDevice());
+    EXPECT_FALSE(runtime.GetAdapter()->GetBus(0, 7)->HasExternalDevice());
+    runtime.Shutdown();
+}
+
+TEST(EncosRuntimeTest, H180FakeAdapterRoutesPolicyCommands) {
+    auto cfg = MakeFakeRuntimeConfig("fake_h180");
+    cfg.control_json_path = VEX_H180_CONTROL_JSON;
+    cfg.UseH180Profile();
+    std::map<int, float> positions;
+    EncosRuntime runtime(cfg);
+    runtime.Init();
+    ASSERT_EQ(runtime.NumJoints(), 29u);
+    ASSERT_EQ(runtime.GetAdapterType(), "Fake");
+    ASSERT_EQ(runtime.GetAdapterName(), "fake_h180");
+    auto* fake = runtime.GetAdapter()->GetFakeAdapterControl();
+    ASSERT_NE(fake, nullptr);
+    runtime.Activate();
+    ASSERT_EQ(runtime.GetState(), RuntimeState::Damping);
+    fake->SetDecodedCommandObserver([&](const encos::FakeCommandRecord& rec) {
+        if (const auto* pvt = std::get_if<encos::FakePVTControlPayload>(&rec.payload)) {
+            positions[rec.motor_idx] = pvt->position;
+        }
+    });
+    auto cmd = MakeUniformCmd(29, 1, CmdOp::PvtActive, 0.0f, 10.0f, 1.0f);
+    cmd.q[0] = 0.05f;
+    cmd.q[12] = 0.10f;
+    const auto now = MonotonicNowNs();
+    ASSERT_TRUE(runtime.SubmitCommand(cmd, now));
+    runtime.StepOnce(now + 2 * kMs);
+    fake->ClearDecodedCommandObserver();
+    EXPECT_EQ(runtime.GetState(), RuntimeState::Active);
+    EXPECT_EQ(runtime.GetLatestState().joints.size(), 29u);
+    ASSERT_EQ(positions.size(), 29u);
+    EXPECT_NEAR(positions.at(1), 0.05f, 0.001f);
+    EXPECT_NEAR(positions.at(13), -0.10f, 0.001f);  // reversed waist yaw
+    runtime.Shutdown();
 }
 
 TEST(EncosRuntimeTest, FakeAdapterPVTModesAndSafetyFsmTransitions) {

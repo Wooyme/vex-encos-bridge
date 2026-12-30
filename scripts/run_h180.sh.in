@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+bin_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+exec "$bin_dir/vex_encos_dds_daemon" \
+    --profile h180 \
+    --control-json "@H180_CONTROL_JSON@" \
+    --plugin-path "@H180_PLUGIN_DIR@" \
+    "$@"

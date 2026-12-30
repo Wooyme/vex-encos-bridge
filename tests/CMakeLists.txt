@@ -6,6 +6,7 @@ function(vex_add_gtest target_name source_file)
     target_compile_features(${target_name} PRIVATE cxx_std_17)
     target_compile_options(${target_name} PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_definitions(${target_name} PRIVATE
+        VEX_H180_CONTROL_JSON="${PROJECT_SOURCE_DIR}/data/h180_control.json"
         VEX_HUNTER130_CONTROL_JSON="${VEX_HUNTER130_CONTROL_JSON}"
     )
     target_link_libraries(${target_name}

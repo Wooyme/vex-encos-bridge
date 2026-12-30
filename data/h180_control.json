@@ -1,0 +1,1530 @@
+{
+  "adapters": [
+    {
+      "type": "Ethernet",
+      "name": "enP2p1s0"
+    }
+  ],
+  "joints": [
+    {
+      "name": "waist_yaw_joint",
+      "type": "RJoint",
+      "config": {
+        "reverse": true,
+        "motorParams": {
+          "adapterId": 0,
+          "busId": 1,
+          "motorId": 13,
+          "canfd": true,
+          "initParam": {
+            "model": "EC_A7220_P2"
+          }
+        },
+        "limit": {
+          "min": -2.0943951023931953,
+          "max": 3.6651914291880923
+        },
+        "maxSpd": 27.64601535,
+        "maxTor": 160
+      }
+    },
+    {
+      "name": "waist_roll_joint",
+      "type": "DoubleCoupleJoint",
+      "config": {
+        "motorParams1": {
+          "adapterId": 0,
+          "busId": 2,
+          "motorId": 14,
+          "canfd": true,
+          "initParam": {
+            "model": "EC_A4315_P2_72V"
+          }
+        },
+        "motorParams2": {
+          "adapterId": 0,
+          "busId": 2,
+          "motorId": 15,
+          "canfd": true,
+          "initParam": {
+            "model": "EC_A4315_P2_72V"
+          }
+        },
+        "axis": "roll",
+        "calibration": {
+          "leftJointCenter": {
+            "x": -26,
+            "y": 35,
+            "z": 43.5
+          },
+          "rightJointCenter": {
+            "x": -26,
+            "y": -35,
+            "z": 43.5
+          },
+          "leftPlanarEndpoint": {
+            "x": -26,
+            "y": 11.061479522,
+            "z": 41.783248033
+          },
+          "rightPlanarEndpoint": {
+            "x": -26,
+            "y": -11.061479522,
+            "z": 41.783248033
+          },
+          "rollCenter": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "pitchCenter": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "leftSpatialEndpoint": {
+            "x": -29.7,
+            "y": 22.5,
+            "z": -17
+          },
+          "rightSpatialEndpoint": {
+            "x": -29.7,
+            "y": -22.5,
+            "z": -17
+          },
+          "rotateDirection": {
+            "x": -1,
+            "y": 0,
+            "z": 0
+          },
+          "useRotateDirection": true,
+          "rotationOrder": "RollThenPitch",
+          "bearingPitchOffsetDeg": 0,
+          "bearingYawOffsetDeg": 0
+        },
+        "motorLimit1": {
+          "min": -1.1501719770642633,
+          "max": 1.293288975727798
+        },
+        "motorLimit2": {
+          "min": -1.293288975727798,
+          "max": 1.1501719770642633
+        },
+        "reverse": false,
+        "limit": {
+          "min": -0.5235987755982988,
+          "max": 0.5235987755982988
+        },
+        "maxSpd": 3.729290604,
+        "maxTor": 128.044
+      }
+    },
+    {
+      "name": "waist_pitch_joint",
+      "type": "DoubleCoupleJoint",
+      "config": {
+        "motorParams1": {
+          "adapterId": 0,
+          "busId": 2,
+          "motorId": 14,
+          "canfd": true,
+          "initParam": {
+            "model": "EC_A4315_P2_72V"
+          }
+        },
+        "motorParams2": {
+          "adapterId": 0,
+          "busId": 2,
+          "motorId": 15,
+          "canfd": true,
+          "initParam": {
+            "model": "EC_A4315_P2_72V"
+          }
+        },
+        "axis": "pitch",
+        "calibration": {
+          "leftJointCenter": {
+            "x": -26,
+            "y": 35,
+            "z": 43.5
+          },
+          "rightJointCenter": {
+            "x": -26,
+            "y": -35,
+            "z": 43.5
+          },
+          "leftPlanarEndpoint": {
+            "x": -26,
+            "y": 11.061479522,
+            "z": 41.783248033
+          },
+          "rightPlanarEndpoint": {
+            "x": -26,
+            "y": -11.061479522,
+            "z": 41.783248033
+          },
+          "rollCenter": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "pitchCenter": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "leftSpatialEndpoint": {
+            "x": -29.7,
+            "y": 22.5,
+            "z": -17
+          },
+          "rightSpatialEndpoint": {
+            "x": -29.7,
+            "y": -22.5,
+            "z": -17
+          },
+          "rotateDirection": {
+            "x": -1,
+            "y": 0,
+            "z": 0
+          },
+          "useRotateDirection": true,
+          "rotationOrder": "RollThenPitch",
+          "bearingPitchOffsetDeg": 0,
+          "bearingYawOffsetDeg": 0
+        },
+        "motorLimit1": {
+          "min": -1.1501719770642633,
+          "max": 1.293288975727798
+        },
+        "motorLimit2": {
+          "min": -1.293288975727798,
+          "max": 1.1501719770642633
+        },
+        "reverse": false,
+        "limit": {
+          "min": -0.5235987755982988,
+          "max": 0.5235987755982988
+        },
+        "maxSpd": 3.146999037,
+        "maxTor": 163.66
+      }
+    },
+    {
+      "name": "left_hip_pitch_joint",
+      "type": "RJoint",
+      "config": {
+        "reverse": false,
+        "motorParams": {
+          "adapterId": 0,
+          "busId": 0,
+          "motorId": 1,
+          "canfd": true,
+          "initParam": {
+            "model": "EC_A7220_P2"
+          }
+        },
+        "limit": {
+          "min": -2.8797932657906435,
+          "max": 2.8797932657906435
+        },
+        "maxSpd": 27.64601535,
+        "maxTor": 160
+      }
+    },
+    {
+      "name": "left_hip_roll_joint",
+      "type": "RJoint",
+      "config": {
+        "reverse": false,
+        "motorParams": {
+          "adapterId": 0,
+          "busId": 0,
+          "motorId": 2,
+          "canfd": true,
+          "initParam": {
+            "model": "EC_A7220_P2"
+          }
+        },
+        "limit": {
+          "min": -0.5235987755982988,
+          "max": 2.9670597283903604
+        },
+        "maxSpd": 27.64601535,
+        "maxTor": 160
+      }
+    },
+    {
+      "name": "left_hip_yaw_joint",
+      "type": "RJoint",
+      "config": {
+        "reverse": true,
+        "motorParams": {
+          "adapterId": 0,
+          "busId": 0,
+          "motorId": 3,
+          "canfd": true,
+          "initParam": {
+            "model": "EC_A7220_P2"
+          }
+        },
+        "limit": {
+          "min": -2.8797932657906435,
+          "max": 2.8797932657906435
+        },
+        "maxSpd": 27.64601535,
+        "maxTor": 160
+      }
+    },
+    {
+      "name": "left_knee_joint",
+      "type": "RJoint",
+      "config": {
+        "reverse": false,
+        "motorParams": {
+          "adapterId": 0,
+          "busId": 0,
+          "motorId": 4,
+          "canfd": true,
+          "initParam": {
+            "model": "EC_A7220_P2"
+          }
+        },
+        "limit": {
+          "min": -0.08726646259971647,
+          "max": 2.6179938779914944
+        },
+        "maxSpd": 27.64601535,
+        "maxTor": 160
+      }
+    },
+    {
+      "name": "left_ankle_pitch_joint",
+      "type": "DoubleCoupleJoint",
+      "config": {
+        "motorParams1": {
+          "adapterId": 0,
+          "busId": 0,
+          "motorId": 5,
+          "canfd": true,
+          "initParam": {
+            "ranges": {
+              "kp": {
+                "min": 0,
+                "max": 500
+              },
+              "kd": {
+                "min": 0,
+                "max": 5
+              },
+              "position": {
+                "min": -12.5,
+                "max": 12.5
+              },
+              "speed": {
+                "min": -30,
+                "max": 30
+              },
+              "torque": {
+                "min": -30,
+                "max": 30
+              },
+              "current": {
+                "min": -30,
+                "max": 30
+              },
+              "kt": 1.7
+            }
+          }
+        },
+        "motorParams2": {
+          "adapterId": 0,
+          "busId": 0,
+          "motorId": 6,
+          "canfd": true,
+          "initParam": {
+            "ranges": {
+              "kp": {
+                "min": 0,
+                "max": 500
+              },
+              "kd": {
+                "min": 0,
+                "max": 5
+              },
+              "position": {
+                "min": -12.5,
+                "max": 12.5
+              },
+              "speed": {
+                "min": -30,
+                "max": 30
+              },
+              "torque": {
+                "min": -30,
+                "max": 30
+              },
+              "current": {
+                "min": -30,
+                "max": 30
+              },
+              "kt": 1.7
+            }
+          }
+        },
+        "axis": "pitch",
+        "calibration": {
+          "leftJointCenter": {
+            "x": -21,
+            "y": 0,
+            "z": 351
+          },
+          "rightJointCenter": {
+            "x": -21,
+            "y": 0,
+            "z": 288
+          },
+          "leftPlanarEndpoint": {
+            "x": -21,
+            "y": 19.038552174,
+            "z": 358.601547942
+          },
+          "rightPlanarEndpoint": {
+            "x": -21,
+            "y": -19.027655678,
+            "z": 295.628782301
+          },
+          "rollCenter": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "pitchCenter": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "leftSpatialEndpoint": {
+            "x": -23,
+            "y": 13,
+            "z": 12.5
+          },
+          "rightSpatialEndpoint": {
+            "x": -23,
+            "y": -13,
+            "z": 12.5
+          },
+          "rotateDirection": {
+            "x": -1,
+            "y": 0,
+            "z": 0
+          },
+          "useRotateDirection": true,
+          "rotationOrder": "PitchThenRoll",
+          "bearingPitchOffsetDeg": 0,
+          "bearingYawOffsetDeg": 90
+        },
+        "motorLimit1": {
+          "min": -0.9634217471008699,
+          "max": 1.7243853009703975
+        },
+        "motorLimit2": {
+          "min": -1.726130630222392,
+          "max": 0.9634217471008699
+        },
+        "reverse": true,
+        "limit": {
+          "min": -0.6981317007977318,
+          "max": 0.6981317007977318
+        },
+        "maxSpd": 4.593333624,
+        "maxTor": 103.8528
+      }
+    },
+    {
+      "name": "left_ankle_roll_joint",
+      "type": "DoubleCoupleJoint",
+      "config": {
+        "motorParams1": {
+          "adapterId": 0,
+          "busId": 0,
+          "motorId": 5,
+          "canfd": true,
+          "initParam": {
+            "ranges": {
+              "kp": {
+                "min": 0,
+                "max": 500
+              },
+              "kd": {
+                "min": 0,
+                "max": 5
+              },
+              "position": {
+                "min": -12.5,
+                "max": 12.5
+              },
+              "speed": {
+                "min": -30,
+                "max": 30
+              },
+              "torque": {
+                "min": -30,
+                "max": 30
+              },
+              "current": {
+                "min": -30,
+                "max": 30
+              },
+              "kt": 1.7
+            }
+          }
+        },
+        "motorParams2": {
+          "adapterId": 0,
+          "busId": 0,
+          "motorId": 6,
+          "canfd": true,
+          "initParam": {
+            "ranges": {
+              "kp": {
+                "min": 0,
+                "max": 500
+              },
+              "kd": {
+                "min": 0,
+                "max": 5
+              },
+              "position": {
+                "min": -12.5,
+                "max": 12.5
+              },
+              "speed": {
+                "min": -30,
+                "max": 30
+              },
+              "torque": {
+                "min": -30,
+                "max": 30
+              },
+              "current": {
+                "min": -30,
+                "max": 30
+              },
+              "kt": 1.7
+            }
+          }
+        },
+        "axis": "roll",
+        "calibration": {
+          "leftJointCenter": {
+            "x": -21,
+            "y": 0,
+            "z": 351
+          },
+          "rightJointCenter": {
+            "x": -21,
+            "y": 0,
+            "z": 288
+          },
+          "leftPlanarEndpoint": {
+            "x": -21,
+            "y": 19.038552174,
+            "z": 358.601547942
+          },
+          "rightPlanarEndpoint": {
+            "x": -21,
+            "y": -19.027655678,
+            "z": 295.628782301
+          },
+          "rollCenter": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "pitchCenter": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "leftSpatialEndpoint": {
+            "x": -23,
+            "y": 13,
+            "z": 12.5
+          },
+          "rightSpatialEndpoint": {
+            "x": -23,
+            "y": -13,
+            "z": 12.5
+          },
+          "rotateDirection": {
+            "x": -1,
+            "y": 0,
+            "z": 0
+          },
+          "useRotateDirection": true,
+          "rotationOrder": "PitchThenRoll",
+          "bearingPitchOffsetDeg": 0,
+          "bearingYawOffsetDeg": 90
+        },
+        "motorLimit1": {
+          "min": -0.9634217471008699,
+          "max": 1.7243853009703975
+        },
+        "motorLimit2": {
+          "min": -1.726130630222392,
+          "max": 0.9634217471008699
+        },
+        "reverse": false,
+        "limit": {
+          "min": -0.2617993877991494,
+          "max": 0.2617993877991494
+        },
+        "maxSpd": 4.862155,
+        "maxTor": 54.5544
+      }
+    },
+    {
+      "name": "left_shoulder_pitch_joint",
+      "type": "RJoint",
+      "config": {
+        "reverse": false,
+        "motorParams": {
+          "adapterId": 0,
+          "busId": 3,
+          "motorId": 16,
+          "canfd": true,
+          "initParam": {
+            "ranges": {
+              "kp": {
+                "min": 0,
+                "max": 500
+              },
+              "kd": {
+                "min": 0,
+                "max": 5
+              },
+              "position": {
+                "min": -12.5,
+                "max": 12.5
+              },
+              "speed": {
+                "min": -30,
+                "max": 30
+              },
+              "torque": {
+                "min": -30,
+                "max": 30
+              },
+              "current": {
+                "min": -30,
+                "max": 30
+              },
+              "kt": 1.7
+            }
+          }
+        },
+        "limit": {
+          "min": -2.8797932657906435,
+          "max": 2.8797932657906435
+        },
+        "maxSpd": 37.59439209,
+        "maxTor": 42
+      }
+    },
+    {
+      "name": "left_shoulder_roll_joint",
+      "type": "RJoint",
+      "config": {
+        "reverse": false,
+        "motorParams": {
+          "adapterId": 0,
+          "busId": 3,
+          "motorId": 17,
+          "canfd": true,
+          "initParam": {
+            "ranges": {
+              "kp": {
+                "min": 0,
+                "max": 500
+              },
+              "kd": {
+                "min": 0,
+                "max": 5
+              },
+              "position": {
+                "min": -12.5,
+                "max": 12.5
+              },
+              "speed": {
+                "min": -30,
+                "max": 30
+              },
+              "torque": {
+                "min": -30,
+                "max": 30
+              },
+              "current": {
+                "min": -30,
+                "max": 30
+              },
+              "kt": 1.7
+            }
+          }
+        },
+        "limit": {
+          "min": -0.5235987755982988,
+          "max": 2.792526803190927
+        },
+        "maxSpd": 37.59439209,
+        "maxTor": 42
+      }
+    },
+    {
+      "name": "left_shoulder_yaw_joint",
+      "type": "RJoint",
+      "config": {
+        "reverse": true,
+        "motorParams": {
+          "adapterId": 0,
+          "busId": 3,
+          "motorId": 18,
+          "canfd": true,
+          "initParam": {
+            "ranges": {
+              "kp": {
+                "min": 0,
+                "max": 500
+              },
+              "kd": {
+                "min": 0,
+                "max": 5
+              },
+              "position": {
+                "min": -12.5,
+                "max": 12.5
+              },
+              "speed": {
+                "min": -30,
+                "max": 30
+              },
+              "torque": {
+                "min": -30,
+                "max": 30
+              },
+              "current": {
+                "min": -30,
+                "max": 30
+              },
+              "kt": 1.7
+            }
+          }
+        },
+        "limit": {
+          "min": -2.8797932657906435,
+          "max": 2.8797932657906435
+        },
+        "maxSpd": 37.59439209,
+        "maxTor": 42
+      }
+    },
+    {
+      "name": "left_elbow_joint",
+      "type": "RJoint",
+      "config": {
+        "reverse": false,
+        "motorParams": {
+          "adapterId": 0,
+          "busId": 3,
+          "motorId": 19,
+          "canfd": true,
+          "initParam": {
+            "ranges": {
+              "kp": {
+                "min": 0,
+                "max": 500
+              },
+              "kd": {
+                "min": 0,
+                "max": 5
+              },
+              "position": {
+                "min": -12.5,
+                "max": 12.5
+              },
+              "speed": {
+                "min": -30,
+                "max": 30
+              },
+              "torque": {
+                "min": -30,
+                "max": 30
+              },
+              "current": {
+                "min": -30,
+                "max": 30
+              },
+              "kt": 1.7
+            }
+          }
+        },
+        "limit": {
+          "min": -2.181661564992912,
+          "max": 1.1344640137963142
+        },
+        "maxSpd": 37.59439209,
+        "maxTor": 42
+      }
+    },
+    {
+      "name": "left_wrist_roll_joint",
+      "type": "RJoint",
+      "config": {
+        "reverse": true,
+        "motorParams": {
+          "adapterId": 0,
+          "busId": 3,
+          "motorId": 20,
+          "canfd": true,
+          "initParam": {
+            "ranges": {
+              "kp": {
+                "min": 0,
+                "max": 500
+              },
+              "kd": {
+                "min": 0,
+                "max": 5
+              },
+              "position": {
+                "min": -12.5,
+                "max": 12.5
+              },
+              "speed": {
+                "min": -30,
+                "max": 30
+              },
+              "torque": {
+                "min": -30,
+                "max": 30
+              },
+              "current": {
+                "min": -30,
+                "max": 30
+              },
+              "kt": 1.7
+            }
+          }
+        },
+        "limit": {
+          "min": -2.8797932657906435,
+          "max": 2.8797932657906435
+        },
+        "maxSpd": 37.59439209,
+        "maxTor": 42
+      }
+    },
+    {
+      "name": "left_wrist_pitch_joint",
+      "type": "RJoint",
+      "config": {
+        "reverse": true,
+        "motorParams": {
+          "adapterId": 0,
+          "busId": 3,
+          "motorId": 21,
+          "canfd": true,
+          "initParam": {
+            "model": "EC_A2806_P2_72V"
+          }
+        },
+        "limit": {
+          "min": -0.2617993877991494,
+          "max": 0.7853981633974483
+        },
+        "maxSpd": 23.03834613,
+        "maxTor": 12
+      }
+    },
+    {
+      "name": "left_wrist_yaw_joint",
+      "type": "RJoint",
+      "config": {
+        "reverse": false,
+        "motorParams": {
+          "adapterId": 0,
+          "busId": 3,
+          "motorId": 22,
+          "canfd": true,
+          "initParam": {
+            "model": "EC_A2806_P2_72V"
+          }
+        },
+        "limit": {
+          "min": -1.5707963267948966,
+          "max": 1.5707963267948966
+        },
+        "maxSpd": 23.03834613,
+        "maxTor": 12
+      }
+    },
+    {
+      "name": "right_hip_pitch_joint",
+      "type": "RJoint",
+      "config": {
+        "reverse": true,
+        "motorParams": {
+          "adapterId": 0,
+          "busId": 1,
+          "motorId": 7,
+          "canfd": true,
+          "initParam": {
+            "model": "EC_A7220_P2"
+          }
+        },
+        "limit": {
+          "min": -2.8797932657906435,
+          "max": 2.8797932657906435
+        },
+        "maxSpd": 27.64601535,
+        "maxTor": 160
+      }
+    },
+    {
+      "name": "right_hip_roll_joint",
+      "type": "RJoint",
+      "config": {
+        "reverse": false,
+        "motorParams": {
+          "adapterId": 0,
+          "busId": 1,
+          "motorId": 8,
+          "canfd": true,
+          "initParam": {
+            "model": "EC_A7220_P2"
+          }
+        },
+        "limit": {
+          "min": -2.9670597283903604,
+          "max": 0.5235987755982988
+        },
+        "maxSpd": 27.64601535,
+        "maxTor": 160
+      }
+    },
+    {
+      "name": "right_hip_yaw_joint",
+      "type": "RJoint",
+      "config": {
+        "reverse": true,
+        "motorParams": {
+          "adapterId": 0,
+          "busId": 1,
+          "motorId": 9,
+          "canfd": true,
+          "initParam": {
+            "model": "EC_A7220_P2"
+          }
+        },
+        "limit": {
+          "min": -2.8797932657906435,
+          "max": 2.8797932657906435
+        },
+        "maxSpd": 27.64601535,
+        "maxTor": 160
+      }
+    },
+    {
+      "name": "right_knee_joint",
+      "type": "RJoint",
+      "config": {
+        "reverse": true,
+        "motorParams": {
+          "adapterId": 0,
+          "busId": 1,
+          "motorId": 10,
+          "canfd": true,
+          "initParam": {
+            "model": "EC_A7220_P2"
+          }
+        },
+        "limit": {
+          "min": -0.08726646259971647,
+          "max": 2.6179938779914944
+        },
+        "maxSpd": 27.64601535,
+        "maxTor": 160
+      }
+    },
+    {
+      "name": "right_ankle_pitch_joint",
+      "type": "DoubleCoupleJoint",
+      "config": {
+        "motorParams1": {
+          "adapterId": 0,
+          "busId": 1,
+          "motorId": 11,
+          "canfd": true,
+          "initParam": {
+            "ranges": {
+              "kp": {
+                "min": 0,
+                "max": 500
+              },
+              "kd": {
+                "min": 0,
+                "max": 5
+              },
+              "position": {
+                "min": -12.5,
+                "max": 12.5
+              },
+              "speed": {
+                "min": -30,
+                "max": 30
+              },
+              "torque": {
+                "min": -30,
+                "max": 30
+              },
+              "current": {
+                "min": -30,
+                "max": 30
+              },
+              "kt": 1.7
+            }
+          }
+        },
+        "motorParams2": {
+          "adapterId": 0,
+          "busId": 1,
+          "motorId": 12,
+          "canfd": true,
+          "initParam": {
+            "ranges": {
+              "kp": {
+                "min": 0,
+                "max": 500
+              },
+              "kd": {
+                "min": 0,
+                "max": 5
+              },
+              "position": {
+                "min": -12.5,
+                "max": 12.5
+              },
+              "speed": {
+                "min": -30,
+                "max": 30
+              },
+              "torque": {
+                "min": -30,
+                "max": 30
+              },
+              "current": {
+                "min": -30,
+                "max": 30
+              },
+              "kt": 1.7
+            }
+          }
+        },
+        "axis": "pitch",
+        "calibration": {
+          "leftJointCenter": {
+            "x": -21,
+            "y": 0,
+            "z": 351
+          },
+          "rightJointCenter": {
+            "x": -21,
+            "y": 0,
+            "z": 288
+          },
+          "leftPlanarEndpoint": {
+            "x": -21,
+            "y": -19.038552174,
+            "z": 358.601547942
+          },
+          "rightPlanarEndpoint": {
+            "x": -21,
+            "y": 19.027655678,
+            "z": 295.628782301
+          },
+          "rollCenter": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "pitchCenter": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "leftSpatialEndpoint": {
+            "x": -23,
+            "y": -13,
+            "z": 12.5
+          },
+          "rightSpatialEndpoint": {
+            "x": -23,
+            "y": 13,
+            "z": 12.5
+          },
+          "rotateDirection": {
+            "x": -1,
+            "y": 0,
+            "z": 0
+          },
+          "useRotateDirection": true,
+          "rotationOrder": "PitchThenRoll",
+          "bearingPitchOffsetDeg": 0,
+          "bearingYawOffsetDeg": -90
+        },
+        "motorLimit1": {
+          "min": -1.7243853009703975,
+          "max": 0.9634217471008699
+        },
+        "motorLimit2": {
+          "min": -0.9634217471008699,
+          "max": 1.726130630222392
+        },
+        "reverse": false,
+        "limit": {
+          "min": -0.6981317007977318,
+          "max": 0.6981317007977318
+        },
+        "maxSpd": 4.593333624,
+        "maxTor": 103.8528
+      }
+    },
+    {
+      "name": "right_ankle_roll_joint",
+      "type": "DoubleCoupleJoint",
+      "config": {
+        "motorParams1": {
+          "adapterId": 0,
+          "busId": 1,
+          "motorId": 11,
+          "canfd": true,
+          "initParam": {
+            "ranges": {
+              "kp": {
+                "min": 0,
+                "max": 500
+              },
+              "kd": {
+                "min": 0,
+                "max": 5
+              },
+              "position": {
+                "min": -12.5,
+                "max": 12.5
+              },
+              "speed": {
+                "min": -30,
+                "max": 30
+              },
+              "torque": {
+                "min": -30,
+                "max": 30
+              },
+              "current": {
+                "min": -30,
+                "max": 30
+              },
+              "kt": 1.7
+            }
+          }
+        },
+        "motorParams2": {
+          "adapterId": 0,
+          "busId": 1,
+          "motorId": 12,
+          "canfd": true,
+          "initParam": {
+            "ranges": {
+              "kp": {
+                "min": 0,
+                "max": 500
+              },
+              "kd": {
+                "min": 0,
+                "max": 5
+              },
+              "position": {
+                "min": -12.5,
+                "max": 12.5
+              },
+              "speed": {
+                "min": -30,
+                "max": 30
+              },
+              "torque": {
+                "min": -30,
+                "max": 30
+              },
+              "current": {
+                "min": -30,
+                "max": 30
+              },
+              "kt": 1.7
+            }
+          }
+        },
+        "axis": "roll",
+        "calibration": {
+          "leftJointCenter": {
+            "x": -21,
+            "y": 0,
+            "z": 351
+          },
+          "rightJointCenter": {
+            "x": -21,
+            "y": 0,
+            "z": 288
+          },
+          "leftPlanarEndpoint": {
+            "x": -21,
+            "y": -19.038552174,
+            "z": 358.601547942
+          },
+          "rightPlanarEndpoint": {
+            "x": -21,
+            "y": 19.027655678,
+            "z": 295.628782301
+          },
+          "rollCenter": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "pitchCenter": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "leftSpatialEndpoint": {
+            "x": -23,
+            "y": -13,
+            "z": 12.5
+          },
+          "rightSpatialEndpoint": {
+            "x": -23,
+            "y": 13,
+            "z": 12.5
+          },
+          "rotateDirection": {
+            "x": -1,
+            "y": 0,
+            "z": 0
+          },
+          "useRotateDirection": true,
+          "rotationOrder": "PitchThenRoll",
+          "bearingPitchOffsetDeg": 0,
+          "bearingYawOffsetDeg": -90
+        },
+        "motorLimit1": {
+          "min": -1.7243853009703975,
+          "max": 0.9634217471008699
+        },
+        "motorLimit2": {
+          "min": -0.9634217471008699,
+          "max": 1.726130630222392
+        },
+        "reverse": true,
+        "limit": {
+          "min": -0.2617993877991494,
+          "max": 0.2617993877991494
+        },
+        "maxSpd": 4.862155,
+        "maxTor": 54.5544
+      }
+    },
+    {
+      "name": "right_shoulder_pitch_joint",
+      "type": "RJoint",
+      "config": {
+        "reverse": true,
+        "motorParams": {
+          "adapterId": 0,
+          "busId": 4,
+          "motorId": 23,
+          "canfd": true,
+          "initParam": {
+            "ranges": {
+              "kp": {
+                "min": 0,
+                "max": 500
+              },
+              "kd": {
+                "min": 0,
+                "max": 5
+              },
+              "position": {
+                "min": -12.5,
+                "max": 12.5
+              },
+              "speed": {
+                "min": -30,
+                "max": 30
+              },
+              "torque": {
+                "min": -30,
+                "max": 30
+              },
+              "current": {
+                "min": -30,
+                "max": 30
+              },
+              "kt": 1.7
+            }
+          }
+        },
+        "limit": {
+          "min": -2.8797932657906435,
+          "max": 2.8797932657906435
+        },
+        "maxSpd": 37.59439209,
+        "maxTor": 42
+      }
+    },
+    {
+      "name": "right_shoulder_roll_joint",
+      "type": "RJoint",
+      "config": {
+        "reverse": false,
+        "motorParams": {
+          "adapterId": 0,
+          "busId": 4,
+          "motorId": 24,
+          "canfd": true,
+          "initParam": {
+            "ranges": {
+              "kp": {
+                "min": 0,
+                "max": 500
+              },
+              "kd": {
+                "min": 0,
+                "max": 5
+              },
+              "position": {
+                "min": -12.5,
+                "max": 12.5
+              },
+              "speed": {
+                "min": -30,
+                "max": 30
+              },
+              "torque": {
+                "min": -30,
+                "max": 30
+              },
+              "current": {
+                "min": -30,
+                "max": 30
+              },
+              "kt": 1.7
+            }
+          }
+        },
+        "limit": {
+          "min": -2.792526803190927,
+          "max": 0.5235987755982988
+        },
+        "maxSpd": 37.59439209,
+        "maxTor": 42
+      }
+    },
+    {
+      "name": "right_shoulder_yaw_joint",
+      "type": "RJoint",
+      "config": {
+        "reverse": true,
+        "motorParams": {
+          "adapterId": 0,
+          "busId": 4,
+          "motorId": 25,
+          "canfd": true,
+          "initParam": {
+            "ranges": {
+              "kp": {
+                "min": 0,
+                "max": 500
+              },
+              "kd": {
+                "min": 0,
+                "max": 5
+              },
+              "position": {
+                "min": -12.5,
+                "max": 12.5
+              },
+              "speed": {
+                "min": -30,
+                "max": 30
+              },
+              "torque": {
+                "min": -30,
+                "max": 30
+              },
+              "current": {
+                "min": -30,
+                "max": 30
+              },
+              "kt": 1.7
+            }
+          }
+        },
+        "limit": {
+          "min": -2.8797932657906435,
+          "max": 2.8797932657906435
+        },
+        "maxSpd": 37.59439209,
+        "maxTor": 42
+      }
+    },
+    {
+      "name": "right_elbow_joint",
+      "type": "RJoint",
+      "config": {
+        "reverse": true,
+        "motorParams": {
+          "adapterId": 0,
+          "busId": 4,
+          "motorId": 26,
+          "canfd": true,
+          "initParam": {
+            "ranges": {
+              "kp": {
+                "min": 0,
+                "max": 500
+              },
+              "kd": {
+                "min": 0,
+                "max": 5
+              },
+              "position": {
+                "min": -12.5,
+                "max": 12.5
+              },
+              "speed": {
+                "min": -30,
+                "max": 30
+              },
+              "torque": {
+                "min": -30,
+                "max": 30
+              },
+              "current": {
+                "min": -30,
+                "max": 30
+              },
+              "kt": 1.7
+            }
+          }
+        },
+        "limit": {
+          "min": -2.181661564992912,
+          "max": 1.1344640137963142
+        },
+        "maxSpd": 37.59439209,
+        "maxTor": 42
+      }
+    },
+    {
+      "name": "right_wrist_roll_joint",
+      "type": "RJoint",
+      "config": {
+        "reverse": true,
+        "motorParams": {
+          "adapterId": 0,
+          "busId": 4,
+          "motorId": 27,
+          "canfd": true,
+          "initParam": {
+            "ranges": {
+              "kp": {
+                "min": 0,
+                "max": 500
+              },
+              "kd": {
+                "min": 0,
+                "max": 5
+              },
+              "position": {
+                "min": -12.5,
+                "max": 12.5
+              },
+              "speed": {
+                "min": -30,
+                "max": 30
+              },
+              "torque": {
+                "min": -30,
+                "max": 30
+              },
+              "current": {
+                "min": -30,
+                "max": 30
+              },
+              "kt": 1.7
+            }
+          }
+        },
+        "limit": {
+          "min": -2.8797932657906435,
+          "max": 2.8797932657906435
+        },
+        "maxSpd": 37.59439209,
+        "maxTor": 42
+      }
+    },
+    {
+      "name": "right_wrist_pitch_joint",
+      "type": "RJoint",
+      "config": {
+        "reverse": false,
+        "motorParams": {
+          "adapterId": 0,
+          "busId": 4,
+          "motorId": 28,
+          "canfd": true,
+          "initParam": {
+            "model": "EC_A2806_P2_72V"
+          }
+        },
+        "limit": {
+          "min": -0.2617993877991494,
+          "max": 0.7853981633974483
+        },
+        "maxSpd": 23.03834613,
+        "maxTor": 12
+      }
+    },
+    {
+      "name": "right_wrist_yaw_joint",
+      "type": "RJoint",
+      "config": {
+        "reverse": false,
+        "motorParams": {
+          "adapterId": 0,
+          "busId": 4,
+          "motorId": 29,
+          "canfd": true,
+          "initParam": {
+            "model": "EC_A2806_P2_72V"
+          }
+        },
+        "limit": {
+          "min": -1.5707963267948966,
+          "max": 1.5707963267948966
+        },
+        "maxSpd": 23.03834613,
+        "maxTor": 12
+      }
+    }
+  ]
+}

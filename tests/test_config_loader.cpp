@@ -75,6 +75,47 @@ TEST(ConfigLoaderTest, LoadsHunter130ControlJsonAndSubstitutesPlaceholders) {
     EXPECT_EQ(host_kp_motor_kd_count, 6u);
 }
 
+TEST(ConfigLoaderTest, H180PreservesWiringAndValidatesPolicyOrder) {
+    auto cfg = LoadControlConfig(VEX_H180_CONTROL_JSON, "Ethercat", "unused");
+    ASSERT_EQ(cfg.adapters.size(), 1u);
+    EXPECT_EQ(cfg.primary_adapter_type, "Ethernet");
+    EXPECT_EQ(cfg.primary_adapter_name, "enP2p1s0");
+    ASSERT_EQ(cfg.joints.size(), 29u);
+    EXPECT_EQ(cfg.joint_meta.front().name, "waist_yaw_joint");
+
+    ApplyH180JointOrder(cfg);
+    EXPECT_EQ(cfg.joint_meta[0].name, "left_hip_pitch_joint");
+    EXPECT_EQ(cfg.joint_meta[6].name, "right_hip_pitch_joint");
+    EXPECT_EQ(cfg.joint_meta[12].name, "waist_yaw_joint");
+    EXPECT_EQ(cfg.joint_meta[15].name, "left_shoulder_pitch_joint");
+    EXPECT_EQ(cfg.joint_meta[22].name, "right_shoulder_pitch_joint");
+    const int buses[] = {0,0,0,0,0,0, 1,1,1,1,1,1, 1,2,2, 3,3,3,3,3,3,3, 4,4,4,4,4,4,4};
+    for (std::size_t i = 0; i < cfg.joints.size(); ++i) {
+        const auto& joint = cfg.joints[i];
+        EXPECT_EQ(joint.at("name"), cfg.joint_meta[i].name);
+        const auto& params = joint.at("config");
+        auto check_motor = [&](const nlohmann::json& motor, std::size_t id) {
+            EXPECT_EQ(motor.at("adapterId"), 0);
+            EXPECT_EQ(motor.at("busId"), buses[i]);
+            EXPECT_EQ(motor.at("motorId"), id);
+            EXPECT_EQ(motor.at("canfd"), true);
+        };
+        if (i == 4 || i == 5 || i == 10 || i == 11 || i == 13 || i == 14) {
+            EXPECT_EQ(cfg.joint_meta[i].type, "DoubleCoupleJoint");
+            const auto first_id = i < 6 ? 5 : i < 12 ? 11 : 14;
+            check_motor(params.at("motorParams1"), first_id);
+            check_motor(params.at("motorParams2"), first_id + 1);
+        } else {
+            EXPECT_EQ(cfg.joint_meta[i].type, "RJoint");
+            check_motor(params.at("motorParams"), i + 1);
+        }
+    }
+    cfg.joint_meta[0].name = "head_flex_pitch_joint";
+    EXPECT_THROW(ApplyH180JointOrder(cfg), std::runtime_error);
+    cfg.joints.pop_back();
+    EXPECT_THROW(ApplyH180JointOrder(cfg), std::runtime_error);
+}
+
 TEST(ConfigLoaderTest, RejectsInvalidInputs) {
     EXPECT_THROW(LoadControlConfig("/nonexistent/control.json", "Fake", "fake0"),
                  std::runtime_error);

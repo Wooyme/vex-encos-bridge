@@ -1,8 +1,10 @@
 #include "vex_encos/config_loader.hpp"
 
+#include <algorithm>
 #include <charconv>
 #include <cstdint>
 #include <fstream>
+#include <iterator>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -79,6 +81,35 @@ void SubstituteMarkersRecursive(nlohmann::json& node,
 
 }  // namespace
 
+void ApplyH180JointOrder(ControlConfig& config) {
+    static constexpr const char* names[] = {
+        "left_hip_pitch_joint", "left_hip_roll_joint", "left_hip_yaw_joint",
+        "left_knee_joint", "left_ankle_pitch_joint", "left_ankle_roll_joint",
+        "right_hip_pitch_joint", "right_hip_roll_joint", "right_hip_yaw_joint",
+        "right_knee_joint", "right_ankle_pitch_joint", "right_ankle_roll_joint",
+        "waist_yaw_joint", "waist_roll_joint", "waist_pitch_joint",
+        "left_shoulder_pitch_joint", "left_shoulder_roll_joint", "left_shoulder_yaw_joint",
+        "left_elbow_joint", "left_wrist_roll_joint", "left_wrist_pitch_joint", "left_wrist_yaw_joint",
+        "right_shoulder_pitch_joint", "right_shoulder_roll_joint", "right_shoulder_yaw_joint",
+        "right_elbow_joint", "right_wrist_roll_joint", "right_wrist_pitch_joint", "right_wrist_yaw_joint",
+    };
+    auto& meta = config.joint_meta;
+    if (meta.size() != std::size(names) || config.joints.size() != std::size(names)) {
+        throw std::runtime_error("H180 requires exactly 29 active joints");
+    }
+    for (std::size_t i = 0; i < meta.size(); ++i) {
+        const auto it = std::find_if(meta.begin() + i, meta.end(),
+                                     [i](const JointMeta& j) { return j.name == names[i]; });
+        if (it == meta.end()) {
+            throw std::runtime_error(std::string("Missing H180 joint: ") + names[i]);
+        }
+        if (it != meta.begin() + i) {
+            std::swap(config.joints[i], config.joints[it - meta.begin()]);
+            std::swap(meta[i], *it);
+        }
+    }
+}
+
 encos::PVTControlMode AutoMapPVTControlMode(const std::string& joint_type) noexcept {
     if (joint_type == "DoubleCoupleJoint") {
         return encos::PVTControlMode::HostKpMotorKd;
@@ -119,11 +150,19 @@ ControlConfig ParseControlConfig(nlohmann::json root,
     }
 
     for (std::size_t idx = 0; idx < config.adapters.size(); ++idx) {
-        const auto& adapter = config.adapters[idx];
+        auto& adapter = config.adapters[idx];
         if (!adapter.is_object() || !adapter.contains("type") || !adapter.at("type").is_string() ||
             !adapter.contains("name") || !adapter.at("name").is_string()) {
             throw std::runtime_error("control.json adapters[" + std::to_string(idx) +
                                      "] must have string 'type' and 'name' fields");
+        }
+        // Literal Ethernet settings have no placeholders. Never open a hardware
+        // adapter for a Fake request. H180 motor adapter IDs still refer to index 0.
+        if (adapter_type == "Fake" && adapter.at("type") != "Fake") {
+            if (config.adapters.size() != 1) {
+                throw std::runtime_error("Fake override requires a single adapter");
+            }
+            adapter = {{"type", "Fake"}, {"name", ethercat_interface}};
         }
     }
     config.primary_adapter_type = config.adapters.front().at("type").get<std::string>();

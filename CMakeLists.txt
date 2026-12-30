@@ -11,6 +11,7 @@ include(GNUInstallDirs)
 include(cmake/Architecture.cmake)
 
 option(VEX_ENCOS_BUILD_TESTS "Build offline unit and integration tests" ON)
+option(VEX_ENCOS_H180 "Build the H180 Ethernet plugin and launcher" OFF)
 
 find_package(Threads REQUIRED)
 add_subdirectory(cmake EXCLUDE_FROM_ALL)
@@ -145,6 +146,20 @@ install(TARGETS vex_encos_core vex_encos_dds
 install(DIRECTORY include/vex_encos
     DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
 )
+if(VEX_ENCOS_H180)
+    set(H180_CONTROL_JSON "${CMAKE_CURRENT_SOURCE_DIR}/data/h180_control.json")
+    set(H180_PLUGIN_DIR "$bin_dir/plugins")
+    configure_file(scripts/run_h180.sh.in run_h180 @ONLY)
+    install(FILES "${H180_CONTROL_JSON}" DESTINATION "${CMAKE_INSTALL_DATADIR}/vex_encos_bridge")
+
+    set(H180_CONTROL_JSON "$bin_dir/../${CMAKE_INSTALL_DATADIR}/vex_encos_bridge/h180_control.json")
+    set(H180_PLUGIN_DIR "$bin_dir/../${ENCOS_PLUGIN_INSTALL_LIBDIR}")
+    configure_file(scripts/run_h180.sh.in install/run_h180 @ONLY)
+    install(PROGRAMS "${CMAKE_CURRENT_BINARY_DIR}/install/run_h180" DESTINATION "${CMAKE_INSTALL_BINDIR}")
+    set(VEX_SERVICE_COMMAND "run_h180")
+else()
+    set(VEX_SERVICE_COMMAND "vex_encos_dds_daemon --control-json /etc/vex_encos/control.json --adapter Ethercat --ethercat-interface enp86s0")
+endif()
 configure_file(deploy/vex-encos-daemon.service.in vex-encos-daemon.service @ONLY)
 install(FILES "${CMAKE_CURRENT_BINARY_DIR}/vex-encos-daemon.service"
     DESTINATION ${CMAKE_INSTALL_DATADIR}/vex_encos_bridge

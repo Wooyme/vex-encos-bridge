@@ -90,6 +90,9 @@ void EncosRuntime::Init() {
     control_config_ = LoadControlConfig(config_.control_json_path,
                                         config_.adapter_type,
                                         config_.ethercat_interface);
+    if (config_.h180_joint_order) {
+        ApplyH180JointOrder(control_config_);
+    }
 
     try {
         manager_ = std::make_unique<encos::DefaultJointManager>();
@@ -120,7 +123,7 @@ void EncosRuntime::Init() {
 
         manager_->SetAdaptersStatusMaxLifeCycle(config_.status_max_life_cycle);
 
-        // Add all joints in EXACT control.json order into fixed joints_ vector.
+        // Add all joints in DDS order into fixed joints_ vector.
         // NEVER use manager_->GetStatus() (std::map alphabetical watchdog asymmetry bug).
         joints_.clear();
         joints_.reserve(control_config_.joints.size());
@@ -220,7 +223,7 @@ void EncosRuntime::Activate() {
     std::vector<encos::JointStatus> initial_statuses(joints_.size());
 
     for (int attempt = 0; attempt < config_.activation_joint_max_attempts; ++attempt) {
-        // Issue zero-current probe for all joints in control.json order first
+        // Issue zero-current probe for all joints in DDS order first
         // (so coupled Slave+Master pairs complete their 2-call batch before status read).
         for (const auto& joint : joints_) {
             joint.ptr->CurControl(0.0f, 1);
@@ -536,7 +539,7 @@ void EncosRuntime::StepOnce(int64_t now_ns) {
         TransitionToFault("Adapter reported !Ok()");
     }
 
-    // 2. Read all joints in fixed control.json order (NEVER manager_->GetStatus()).
+    // 2. Read all joints in fixed DDS order (NEVER manager_->GetStatus()).
     std::vector<bool> joint_ok(joints_.size(), false);
     std::string missing_joint_name;
     for (std::size_t i = 0; i < joints_.size(); ++i) {

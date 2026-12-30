@@ -128,6 +128,12 @@ struct RuntimeConfig {
     int activation_joint_retry_delay_ms{2};
     int activation_imu_timeout_ms{1000};
     int activation_imu_poll_delay_ms{5};
+    bool h180_joint_order{false};
+
+    void UseH180Profile() noexcept {
+        h180_joint_order = true;
+        imu_bus_idx = 0;
+    }
 };
 
 }  // namespace vex_encos
